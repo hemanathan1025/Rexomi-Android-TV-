@@ -1,0 +1,23 @@
+package com.rexomi.tv.core.navigation
+
+object ScreenRoutes {
+    const val Splash = "splash"
+    const val ProfileSelection = "profile-selection"
+    const val Home = "home"
+    const val TVDetails = "tv-details"
+    const val Search = "search"
+    const val Player = "player"
+    const val CreateProfile = "create-profile"
+    const val Trending = "trending"
+    const val LatestMovies = "latest-movies"
+    const val PopularContent = "popular-content"
+    const val MovieDetails = "movie-details"
+    const val Genres = "genres"
+    const val Filters = "filters"
+    const val MyList = "my-list"
+    const val AudioSubtitles = "audio-subtitles"
+    const val Loading = "loading"
+    const val EmptyResults = "empty-results"
+    const val Error = "error"
+    const val NoNetwork = "no-network"
+}
