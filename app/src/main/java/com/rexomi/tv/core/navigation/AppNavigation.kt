@@ -1,9 +1,21 @@
+
 package com.rexomi.tv.core.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+
 import com.rexomi.tv.presentation.audiosubtitles.AudioSubtitlesScreen
 import com.rexomi.tv.presentation.createprofile.CreateProfileScreen
 import com.rexomi.tv.presentation.emptyresults.EmptyResultsScreen
@@ -23,33 +35,206 @@ import com.rexomi.tv.presentation.search.SearchScreen
 import com.rexomi.tv.presentation.splash.SplashScreen
 import com.rexomi.tv.presentation.trending.TrendingScreen
 import com.rexomi.tv.presentation.tvdetails.TVDetailsScreen
+import com.rexomi.tv.core.profile.RexomiProfiles
+import com.rexomi.tv.core.theme.RexomiColors
 
 @Composable
 fun AppNavigation() {
+
     val navController = rememberNavController()
+    val appContext = LocalContext.current.applicationContext
+    var profilesLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(appContext) {
+        RexomiProfiles.load(appContext)
+        profilesLoaded = true
+    }
+
+    val goBack: () -> Unit = {
+        if (!navController.popBackStack()) {
+            navController.navigate(ScreenRoutes.Home)
+        }
+    }
+    val topLevelRoutes = setOf(
+        ScreenRoutes.Home,
+        ScreenRoutes.Search,
+        ScreenRoutes.LatestMovies,
+        ScreenRoutes.PopularContent,
+        ScreenRoutes.MyList
+    )
+    val navigateTo: (String) -> Unit = { route ->
+        if (route in topLevelRoutes) {
+            navController.navigate(route) {
+                popUpTo(ScreenRoutes.Home) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        } else {
+            navController.navigate(route)
+        }
+    }
+
+    if (!profilesLoaded) {
+        Box(Modifier.fillMaxSize().background(RexomiColors.Background))
+        return
+    }
 
     NavHost(
         navController = navController,
-        startDestination = ScreenRoutes.Home,
+        startDestination = ScreenRoutes.ProfileSelection
     ) {
-        composable(ScreenRoutes.Splash) { SplashScreen() }
-        composable(ScreenRoutes.ProfileSelection) { ProfileSelectionScreen() }
-        composable(ScreenRoutes.Home) { HomeScreen(onNavigate = navController::navigate) }
-        composable(ScreenRoutes.TVDetails) { TVDetailsScreen() }
-        composable(ScreenRoutes.Search) { SearchScreen() }
-        composable(ScreenRoutes.Player) { PlayerScreen() }
-        composable(ScreenRoutes.CreateProfile) { CreateProfileScreen() }
-        composable(ScreenRoutes.Trending) { TrendingScreen(onNavigate = navController::navigate) }
-        composable(ScreenRoutes.LatestMovies) { LatestMoviesScreen(onNavigate = navController::navigate) }
-        composable(ScreenRoutes.PopularContent) { PopularContentScreen(onNavigate = navController::navigate) }
-        composable(ScreenRoutes.MovieDetails) { MovieDetailsScreen() }
-        composable(ScreenRoutes.Genres) { GenresScreen(onNavigate = navController::navigate) }
-        composable(ScreenRoutes.Filters) { FiltersScreen() }
-        composable(ScreenRoutes.MyList) { MyListScreen(onNavigate = navController::navigate) }
-        composable(ScreenRoutes.AudioSubtitles) { AudioSubtitlesScreen() }
-        composable(ScreenRoutes.Loading) { LoadingScreen(onNavigate = navController::navigate) }
-        composable(ScreenRoutes.EmptyResults) { EmptyResultsScreen() }
-        composable(ScreenRoutes.Error) { ErrorScreen() }
-        composable(ScreenRoutes.NoNetwork) { NoNetworkScreen() }
+
+        composable(ScreenRoutes.Splash) {
+            SplashScreen()
+        }
+
+        composable(ScreenRoutes.ProfileSelection) {
+            ProfileSelectionScreen(
+                onSelectProfile = {
+                    val returnedToHome = navController.popBackStack(ScreenRoutes.Home, inclusive = false)
+                    if (!returnedToHome) {
+                        navController.navigate(ScreenRoutes.Home) {
+                            popUpTo(ScreenRoutes.ProfileSelection) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                },
+                onAddProfile = { navigateTo(ScreenRoutes.CreateProfile) },
+                onBack = goBack
+            )
+        }
+
+        composable(ScreenRoutes.Home) {
+            HomeScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                }
+            )
+        }
+
+        composable(ScreenRoutes.Search) {
+            SearchScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                },
+                onBack = goBack
+            )
+        }
+
+        composable(ScreenRoutes.TVDetails) {
+            TVDetailsScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                },
+                onBack = goBack
+            )
+        }
+
+        composable(ScreenRoutes.MovieDetails) {
+            MovieDetailsScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                },
+                onBack = goBack
+            )
+        }
+
+        composable(ScreenRoutes.Player) {
+            PlayerScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                },
+                onBack = goBack
+            )
+        }
+
+        composable(ScreenRoutes.CreateProfile) {
+            CreateProfileScreen(
+                onComplete = { navController.popBackStack() },
+                onBack = goBack
+            )
+        }
+
+        composable(ScreenRoutes.Trending) {
+            TrendingScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                }
+            )
+        }
+
+        composable(ScreenRoutes.LatestMovies) {
+            LatestMoviesScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                }
+            )
+        }
+
+        composable(ScreenRoutes.PopularContent) {
+            PopularContentScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                }
+            )
+        }
+
+        composable(ScreenRoutes.Genres) {
+            GenresScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                }
+            )
+        }
+
+        composable(ScreenRoutes.Filters) {
+            FiltersScreen(
+                onNavigate = { route ->
+                    navController.navigate(route)
+                },
+                onBack = goBack
+            )
+        }
+
+        composable(ScreenRoutes.MyList) {
+            MyListScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                }
+            )
+        }
+
+        composable(ScreenRoutes.AudioSubtitles) {
+            AudioSubtitlesScreen(
+                onBack = goBack
+            )
+        }
+
+        composable(ScreenRoutes.Loading) {
+            LoadingScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                }
+            )
+        }
+
+        composable(ScreenRoutes.EmptyResults) {
+            EmptyResultsScreen(
+                onNavigate = { route ->
+                    navigateTo(route)
+                },
+                onBack = goBack
+            )
+        }
+
+        composable(ScreenRoutes.Error) {
+            ErrorScreen()
+        }
+
+        composable(ScreenRoutes.NoNetwork) {
+            NoNetworkScreen(
+                onConnected = { navigateTo(ScreenRoutes.Home) },
+                onBack = goBack
+            )
+        }
     }
 }
