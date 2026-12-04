@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
@@ -22,6 +26,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
@@ -43,6 +55,7 @@ import androidx.tv.material3.Text
 import com.rexomi.tv.core.navigation.ScreenRoutes
 import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.theme.RexomiColors
+import kotlinx.coroutines.launch
 
 private val tabs = listOf(
     "Home" to ScreenRoutes.Home,
@@ -56,8 +69,11 @@ private val tabs = listOf(
 internal fun BrowseFrame(
     selectedTab: String,
     onNavigate: (String) -> Unit,
+    highlightedTab: String = selectedTab,
     focusSelectedTab: Boolean = true,
-    content: @Composable ColumnScope.() -> Unit,
+    contentEntryFocusRequester: FocusRequester? = null,
+    tabContentFocusRequesters: Map<String, FocusRequester> = emptyMap(),
+    content: @Composable ColumnScope.(FocusRequester?) -> Unit,
 ) {
     val focusRequesters = remember {
         (tabs.map { it.first } + "Profile").associateWith { FocusRequester() }
@@ -100,7 +116,7 @@ internal fun BrowseFrame(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 tabs.forEachIndexed { index, (label, route) ->
-                    val active = label == selectedTab
+                    val active = label == highlightedTab
                     var focused by remember { mutableStateOf(false) }
                     val shape = RoundedCornerShape(22.dp)
                     Box(
@@ -109,12 +125,29 @@ internal fun BrowseFrame(
                             .focusProperties {
                                 left = focusRequesters.getValue(if (index == 0) label else tabs[index - 1].first)
                                 right = focusRequesters.getValue(if (index == tabs.lastIndex) "Profile" else tabs[index + 1].first)
+                                val entryFocus = tabContentFocusRequesters[label]
+                                    ?: if (label == selectedTab) contentEntryFocusRequester else null
+                                if (entryFocus != null) down = entryFocus
                             }
                             .onFocusChanged { focused = it.isFocused }
                             .clip(shape)
                             .background(if (active || focused) RexomiColors.Accent else Color.Transparent)
                             .then(if (focused) Modifier.border(2.dp, RexomiColors.FocusRing, shape) else Modifier)
                             .clickable { onNavigate(route) }
+                            .onKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                val destinationIndex = when (event.key) {
+                                    Key.DirectionLeft -> index - 1
+                                    Key.DirectionRight -> index + 1
+                                    else -> return@onKeyEvent false
+                                }
+                                if (destinationIndex !in tabs.indices) return@onKeyEvent false
+
+                                val (destinationLabel, destinationRoute) = tabs[destinationIndex]
+                                focusRequesters.getValue(destinationLabel).requestFocus()
+                                onNavigate(destinationRoute)
+                                true
+                            }
                             .focusable()
                             .padding(horizontal = 15.dp, vertical = 9.dp),
                     ) {
@@ -135,6 +168,7 @@ internal fun BrowseFrame(
                     .focusProperties {
                         left = focusRequesters.getValue(tabs.last().first)
                         right = focusRequesters.getValue("Profile")
+                        if (contentEntryFocusRequester != null) down = contentEntryFocusRequester
                     }
                     .onFocusChanged { profileFocused = it.isFocused }
                     .clip(RoundedCornerShape(24.dp))
@@ -161,54 +195,119 @@ internal fun BrowseFrame(
             }
         }
         Spacer(Modifier.height(24.dp))
-        content()
+        content(focusRequesters[highlightedTab])
     }
 }
 
 @Composable
 internal fun PosterRail(
     title: String,
+    sectionModifier: Modifier = Modifier,
     count: Int = 9,
     posterHeight: Dp = 112.dp,
     selectedFirst: Boolean = false,
+    firstItemFocusRequester: FocusRequester? = null,
+    firstItemUpFocusRequester: FocusRequester? = null,
+    firstItemLeftFocusRequester: FocusRequester? = null,
+    itemFocusRequesters: List<FocusRequester>? = null,
+    itemUpFocusRequesters: List<FocusRequester>? = null,
+    itemDownFocusRequesters: List<FocusRequester>? = null,
+    onItemFocused: (Int) -> Unit = {},
+    onItemClick: (Int) -> Unit = {},
 ) {
-    Column {
+    Column(modifier = sectionModifier) {
         Text(title, color = RexomiColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(count) { index ->
-                Column(modifier = Modifier.weight(1f)) {
-                    val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 3.dp, bottomStart = 3.dp)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(posterHeight)
-                            .clip(shape)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        if (index % 2 == 0) Color(0xFF344238) else Color(0xFF29362E),
-                                        Color(0xFF151719),
-                                    ),
-                                ),
-                            )
-                            .then(
-                                if (selectedFirst && index == 0) {
-                                    Modifier.border(2.dp, RexomiColors.Text, shape)
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                    )
-                    Text(
-                        text = "T${index + 1}",
-                        modifier = Modifier.padding(top = 4.dp),
-                        color = RexomiColors.Primary,
-                        fontSize = 9.sp,
-                    )
-                }
+        LazyRow(
+            modifier = Modifier.focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items((0 until count).toList()) { index ->
+                PosterCard(
+                    index = index,
+                    posterHeight = posterHeight,
+                    initialFocus = focusTarget(itemFocusRequesters, index)
+                        ?: if (index == 0) firstItemFocusRequester else null,
+                    upFocusRequester = focusTarget(itemUpFocusRequesters, index)
+                        ?: if (index == 0) firstItemUpFocusRequester else null,
+                    downFocusRequester = focusTarget(itemDownFocusRequesters, index),
+                    leftFocusRequester = if (index == 0) firstItemLeftFocusRequester else null,
+                    selected = selectedFirst && index == 0,
+                    onFocused = { onItemFocused(index) },
+                    onClick = { onItemClick(index) },
+                )
             }
         }
+    }
+}
+
+private fun focusTarget(targets: List<FocusRequester>?, index: Int): FocusRequester? =
+    targets?.takeIf { it.isNotEmpty() }?.get(index.coerceAtMost(targets.lastIndex))
+
+@Composable
+private fun PosterCard(
+    index: Int,
+    posterHeight: Dp,
+    initialFocus: FocusRequester?,
+    upFocusRequester: FocusRequester?,
+    downFocusRequester: FocusRequester?,
+    leftFocusRequester: FocusRequester?,
+    selected: Boolean,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 3.dp, bottomStart = 3.dp)
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    Column(modifier = Modifier.width(104.dp)) {
+        Box(
+            modifier = Modifier
+                .then(if (initialFocus != null) Modifier.focusRequester(initialFocus) else Modifier)
+                .then(
+                    if (upFocusRequester != null || downFocusRequester != null || leftFocusRequester != null) {
+                        Modifier.focusProperties {
+                            if (upFocusRequester != null) up = upFocusRequester
+                            if (downFocusRequester != null) down = downFocusRequester
+                            if (leftFocusRequester != null) left = leftFocusRequester
+                        }
+                    } else Modifier,
+                )
+                .bringIntoViewRequester(bringIntoViewRequester)
+                .onFocusChanged {
+                    focused = it.isFocused
+                    if (it.isFocused) {
+                        onFocused()
+                        scope.launch { bringIntoViewRequester.bringIntoView() }
+                    }
+                }
+                .fillMaxWidth()
+                .height(posterHeight)
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            if (index % 2 == 0) Color(0xFF344238) else Color(0xFF29362E),
+                            Color(0xFF151719),
+                        ),
+                    ),
+                )
+                .then(
+                    when {
+                        focused -> Modifier.border(3.dp, RexomiColors.FocusRing, shape)
+                        selected -> Modifier.border(2.dp, RexomiColors.Text, shape)
+                        else -> Modifier
+                    },
+                )
+                .clickable(onClick = onClick)
+                .focusable(),
+        )
+        Text(
+            text = "Title ${index + 1}",
+            modifier = Modifier.padding(top = 4.dp),
+            color = if (focused) RexomiColors.Accent else RexomiColors.Primary,
+            fontSize = 9.sp,
+        )
     }
 }
 
@@ -237,18 +336,35 @@ internal fun GenreTile(
 internal fun StaticPill(
     text: String,
     selected: Boolean = false,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    onFocusChange: (Boolean) -> Unit = {},
     onClick: () -> Unit = {},
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = CircleShape
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
     Box(
         modifier = Modifier
+            .then(modifier)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .bringIntoViewRequester(bringIntoViewRequester)
+            .onFocusChanged {
+                focused = it.isFocused
+                onFocusChange(it.isFocused)
+                if (it.isFocused) scope.launch { bringIntoViewRequester.bringIntoView() }
+            }
             .clip(CircleShape)
-            .background(if (selected) RexomiColors.Accent else RexomiColors.Surface1)
+            .background(if (selected || focused) RexomiColors.Accent else RexomiColors.Surface1)
+            .then(if (focused) Modifier.border(2.dp, RexomiColors.FocusRing, shape) else Modifier)
             .clickable(onClick = onClick)
+            .focusable()
             .padding(horizontal = 13.dp, vertical = 7.dp),
     ) {
         Text(
             text = text,
-            color = if (selected) RexomiColors.Background else RexomiColors.Text,
+            color = if (selected || focused) RexomiColors.Background else RexomiColors.Text,
             fontSize = 11.sp,
         )
     }

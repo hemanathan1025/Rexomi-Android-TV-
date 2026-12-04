@@ -1,16 +1,12 @@
 
 package com.rexomi.tv.core.navigation
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -36,7 +32,6 @@ import com.rexomi.tv.presentation.splash.SplashScreen
 import com.rexomi.tv.presentation.trending.TrendingScreen
 import com.rexomi.tv.presentation.tvdetails.TVDetailsScreen
 import com.rexomi.tv.core.profile.RexomiProfiles
-import com.rexomi.tv.core.theme.RexomiColors
 
 @Composable
 fun AppNavigation() {
@@ -44,9 +39,19 @@ fun AppNavigation() {
     val navController = rememberNavController()
     val appContext = LocalContext.current.applicationContext
     var profilesLoaded by remember { mutableStateOf(false) }
+    var splashFinished by remember { mutableStateOf(false) }
+    var pendingHomeShortcut by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(appContext) {
         RexomiProfiles.load(appContext)
         profilesLoaded = true
+    }
+    LaunchedEffect(profilesLoaded, splashFinished) {
+        if (profilesLoaded && splashFinished && navController.currentDestination?.route == ScreenRoutes.Splash) {
+            navController.navigate(ScreenRoutes.ProfileSelection) {
+                popUpTo(ScreenRoutes.Splash) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
     }
 
     val goBack: () -> Unit = {
@@ -62,7 +67,19 @@ fun AppNavigation() {
         ScreenRoutes.MyList
     )
     val navigateTo: (String) -> Unit = { route ->
-        if (route in topLevelRoutes) {
+        if (route == ScreenRoutes.LatestMovies || route == ScreenRoutes.PopularContent || route == ScreenRoutes.MyList) {
+            pendingHomeShortcut = route
+            if (navController.currentDestination?.route != ScreenRoutes.Home) {
+                navController.navigate(ScreenRoutes.Home) {
+                    popUpTo(ScreenRoutes.Home) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        } else if (route in topLevelRoutes) {
+            if (route == ScreenRoutes.Home && navController.currentDestination?.route != ScreenRoutes.Home) {
+                pendingHomeShortcut = ScreenRoutes.Home
+            }
             navController.navigate(route) {
                 popUpTo(ScreenRoutes.Home) { saveState = true }
                 launchSingleTop = true
@@ -73,18 +90,13 @@ fun AppNavigation() {
         }
     }
 
-    if (!profilesLoaded) {
-        Box(Modifier.fillMaxSize().background(RexomiColors.Background))
-        return
-    }
-
     NavHost(
         navController = navController,
-        startDestination = ScreenRoutes.ProfileSelection
+        startDestination = ScreenRoutes.Splash
     ) {
 
         composable(ScreenRoutes.Splash) {
-            SplashScreen()
+            SplashScreen(onFinished = { splashFinished = true })
         }
 
         composable(ScreenRoutes.ProfileSelection) {
@@ -105,6 +117,8 @@ fun AppNavigation() {
 
         composable(ScreenRoutes.Home) {
             HomeScreen(
+                shortcutRoute = pendingHomeShortcut,
+                onShortcutHandled = { pendingHomeShortcut = null },
                 onNavigate = { route ->
                     navigateTo(route)
                 }
@@ -227,7 +241,7 @@ fun AppNavigation() {
         }
 
         composable(ScreenRoutes.Error) {
-            ErrorScreen()
+            ErrorScreen(onBack = goBack, onRetry = goBack)
         }
 
         composable(ScreenRoutes.NoNetwork) {
