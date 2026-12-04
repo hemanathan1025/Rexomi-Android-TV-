@@ -30,24 +30,24 @@ fun AppNavigation() {
 
     NavHost(
         navController = navController,
-        startDestination = ScreenRoutes.Home,
+        startDestination = ScreenRoutes.Splash,
     ) {
         composable(ScreenRoutes.Splash) { SplashScreen() }
         composable(ScreenRoutes.ProfileSelection) { ProfileSelectionScreen() }
-        composable(ScreenRoutes.Home) { HomeScreen(onNavigate = navController::navigate) }
+        composable(ScreenRoutes.Home) { HomeScreen() }
         composable(ScreenRoutes.TVDetails) { TVDetailsScreen() }
         composable(ScreenRoutes.Search) { SearchScreen() }
         composable(ScreenRoutes.Player) { PlayerScreen() }
         composable(ScreenRoutes.CreateProfile) { CreateProfileScreen() }
-        composable(ScreenRoutes.Trending) { TrendingScreen(onNavigate = navController::navigate) }
-        composable(ScreenRoutes.LatestMovies) { LatestMoviesScreen(onNavigate = navController::navigate) }
-        composable(ScreenRoutes.PopularContent) { PopularContentScreen(onNavigate = navController::navigate) }
+        composable(ScreenRoutes.Trending) { TrendingScreen() }
+        composable(ScreenRoutes.LatestMovies) { LatestMoviesScreen() }
+        composable(ScreenRoutes.PopularContent) { PopularContentScreen() }
         composable(ScreenRoutes.MovieDetails) { MovieDetailsScreen() }
-        composable(ScreenRoutes.Genres) { GenresScreen(onNavigate = navController::navigate) }
+        composable(ScreenRoutes.Genres) { GenresScreen() }
         composable(ScreenRoutes.Filters) { FiltersScreen() }
-        composable(ScreenRoutes.MyList) { MyListScreen(onNavigate = navController::navigate) }
+        composable(ScreenRoutes.MyList) { MyListScreen() }
         composable(ScreenRoutes.AudioSubtitles) { AudioSubtitlesScreen() }
-        composable(ScreenRoutes.Loading) { LoadingScreen(onNavigate = navController::navigate) }
+        composable(ScreenRoutes.Loading) { LoadingScreen() }
         composable(ScreenRoutes.EmptyResults) { EmptyResultsScreen() }
         composable(ScreenRoutes.Error) { ErrorScreen() }
         composable(ScreenRoutes.NoNetwork) { NoNetworkScreen() }
