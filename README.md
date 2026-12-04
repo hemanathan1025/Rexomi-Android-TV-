@@ -44,8 +44,6 @@ app/src/main/
 
 `gradle/libs.versions.toml` is the central dependency/version catalog. `app/build.gradle.kts` applies Android and Kotlin plugins, configures the app, and declares which dependencies it uses.
 
-See [RUNNING.md](RUNNING.md) for installing prerequisites, building, and installing the app. See [KT_SESSION.md](KT_SESSION.md) for a beginner-friendly team walkthrough of Kotlin, Compose, the project files, and the architecture.
-
 ## Build readiness
 
 JDK 21 and Gradle wrapper version 8.14 were verified in the setup environment. Gradle dependency resolution succeeded there; an Android SDK was not installed, so a complete Android build has not yet been verified. See [RUNNING.md](RUNNING.md) for the required SDK setup and build commands.
