@@ -3,6 +3,7 @@ package com.rexomi.tv.presentation.browse
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,8 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -41,13 +47,14 @@ private val tabs = listOf(
 internal fun BrowseFrame(
     selectedTab: String,
     onNavigate: (String) -> Unit,
+    onTabSelected: ((String) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(RexomiColors.Background)
-            .padding(horizontal = 40.dp, vertical = 22.dp),
+            .padding(horizontal = 40.dp, vertical = 22.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(42.dp),
@@ -74,7 +81,9 @@ internal fun BrowseFrame(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(if (active) RexomiColors.Accent else Color.Transparent)
-                            .clickable { onNavigate(route) }
+                            .clickable {
+                                if (onTabSelected == null) onNavigate(route) else onTabSelected(label)
+                            }
                             .padding(horizontal = 13.dp, vertical = 7.dp),
                         color = if (active) RexomiColors.Background else RexomiColors.Text,
                         fontSize = 11.sp,
@@ -106,6 +115,7 @@ internal fun PosterRail(
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(count) { index ->
+                var focused by remember { mutableStateOf(false) }
                 Column(modifier = Modifier.weight(1f)) {
                     val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 3.dp, bottomStart = 3.dp)
                     Box(
@@ -121,8 +131,10 @@ internal fun PosterRail(
                                     ),
                                 ),
                             )
+                            .onFocusChanged { focused = it.isFocused }
+                            .focusable()
                             .then(
-                                if (selectedFirst && index == 0) {
+                                if (focused || (selectedFirst && index == 0)) {
                                     Modifier.border(2.dp, RexomiColors.Text, shape)
                                 } else {
                                     Modifier
