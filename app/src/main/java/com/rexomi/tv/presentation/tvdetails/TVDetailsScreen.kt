@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -34,11 +35,15 @@ import com.rexomi.tv.components.controls.TvPage
 import com.rexomi.tv.components.controls.TvSectionTitle
 import com.rexomi.tv.components.controls.TvTopBar
 import com.rexomi.tv.core.theme.RexomiColors
+import com.rexomi.tv.core.profile.RexomiProfiles
+import kotlinx.coroutines.launch
 
 @Composable
 fun TVDetailsScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
     var season by remember { mutableIntStateOf(1) }
-    var inMyList by remember { mutableStateOf(false) }
+    var inMyList by remember { mutableStateOf(RexomiProfiles.isSaved("TV Show Title")) }
+    val appContext = LocalContext.current.applicationContext
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val playFocus = FocusRequester()
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) { playFocus.requestFocus() }
@@ -57,7 +62,11 @@ fun TVDetailsScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) 
                     Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvActionButton("▶  Play Season 1", selected = true, focusRequester = playFocus) { onNavigate("player") }
-                        TvActionButton(if (inMyList) "✓  Added to My List" else "＋  My List") { inMyList = !inMyList }
+                        TvActionButton(if (inMyList) "✓  Added to My List" else "＋  My List") {
+                            scope.launch {
+                                inMyList = RexomiProfiles.toggleSavedTitle(appContext, "TV Show Title")
+                            }
+                        }
                     }
                     Spacer(Modifier.height(24.dp))
                     TvSectionTitle("Cast")
