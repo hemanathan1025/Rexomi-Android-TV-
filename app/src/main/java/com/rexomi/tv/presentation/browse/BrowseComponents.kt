@@ -174,7 +174,7 @@ internal fun BrowseFrame(
                     .clip(RoundedCornerShape(24.dp))
                     .background(if (profileFocused) RexomiColors.Accent else RexomiColors.Surface1)
                     .then(if (profileFocused) Modifier.border(2.dp, RexomiColors.FocusRing, RoundedCornerShape(24.dp)) else Modifier)
-                    .clickable { onNavigate(ScreenRoutes.ProfileSelection) }
+                    .clickable { onNavigate(ScreenRoutes.Profile) }
                     .focusable(),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -204,6 +204,7 @@ internal fun PosterRail(
     title: String,
     sectionModifier: Modifier = Modifier,
     count: Int = 9,
+    itemTitles: List<String>? = null,
     posterHeight: Dp = 112.dp,
     selectedFirst: Boolean = false,
     firstItemFocusRequester: FocusRequester? = null,
@@ -222,9 +223,11 @@ internal fun PosterRail(
             modifier = Modifier.focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items((0 until count).toList()) { index ->
+            val cards = itemTitles ?: List(count) { "Title ${it + 1}" }
+            items(cards.indices.toList()) { index ->
                 PosterCard(
                     index = index,
+                    title = cards[index],
                     posterHeight = posterHeight,
                     initialFocus = focusTarget(itemFocusRequesters, index)
                         ?: if (index == 0) firstItemFocusRequester else null,
@@ -247,6 +250,7 @@ private fun focusTarget(targets: List<FocusRequester>?, index: Int): FocusReques
 @Composable
 private fun PosterCard(
     index: Int,
+    title: String,
     posterHeight: Dp,
     initialFocus: FocusRequester?,
     upFocusRequester: FocusRequester?,
@@ -303,7 +307,7 @@ private fun PosterCard(
                 .focusable(),
         )
         Text(
-            text = "Title ${index + 1}",
+            text = title,
             modifier = Modifier.padding(top = 4.dp),
             color = if (focused) RexomiColors.Accent else RexomiColors.Primary,
             fontSize = 9.sp,

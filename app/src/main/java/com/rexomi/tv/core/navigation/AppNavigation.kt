@@ -26,6 +26,7 @@ import com.rexomi.tv.presentation.mylist.MyListScreen
 import com.rexomi.tv.presentation.nonetwork.NoNetworkScreen
 import com.rexomi.tv.presentation.player.PlayerScreen
 import com.rexomi.tv.presentation.popularcontent.PopularContentScreen
+import com.rexomi.tv.presentation.profile.ProfileScreen
 import com.rexomi.tv.presentation.profileselection.ProfileSelectionScreen
 import com.rexomi.tv.presentation.search.SearchScreen
 import com.rexomi.tv.presentation.splash.SplashScreen
@@ -112,6 +113,14 @@ fun AppNavigation() {
                 },
                 onAddProfile = { navigateTo(ScreenRoutes.CreateProfile) },
                 onBack = goBack
+            )
+        }
+
+        composable(ScreenRoutes.Profile) {
+            ProfileScreen(
+                onMyList = { navigateTo(ScreenRoutes.MyList) },
+                onAddProfile = { navigateTo(ScreenRoutes.CreateProfile) },
+                onBack = goBack,
             )
         }
 

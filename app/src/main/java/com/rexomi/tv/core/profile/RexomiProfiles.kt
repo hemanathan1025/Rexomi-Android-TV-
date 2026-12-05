@@ -24,6 +24,7 @@ data class RexomiProfile(val name: String, val avatarIndex: Int)
 object RexomiProfiles {
     private val profilesKey = stringPreferencesKey("profiles")
     private val activeProfileKey = stringPreferencesKey("active_profile")
+    private val savedListsKey = stringPreferencesKey("profile_saved_lists")
     private val mutex = Mutex()
     private var isLoaded = false
 
@@ -36,6 +37,7 @@ object RexomiProfiles {
     val profiles = mutableStateListOf<RexomiProfile>().apply { addAll(defaultProfiles) }
     var activeProfile by mutableStateOf(defaultProfiles.first())
         private set
+    private var savedLists by mutableStateOf<Map<String, List<String>>>(emptyMap())
 
     suspend fun load(context: Context) = mutex.withLock {
         if (!isLoaded) {
@@ -51,6 +53,7 @@ object RexomiProfiles {
             activeProfile = restoredProfiles.firstOrNull {
                 it.name == preferences[activeProfileKey]
             } ?: restoredProfiles.first()
+            savedLists = decodeSavedLists(preferences[savedListsKey].orEmpty())
             isLoaded = true
         }
     }
@@ -73,6 +76,20 @@ object RexomiProfiles {
         }
     }
 
+    fun savedTitles(profileName: String = activeProfile.name): List<String> =
+        savedLists[profileName].orEmpty()
+
+    fun isSaved(title: String, profileName: String = activeProfile.name): Boolean =
+        title in savedTitles(profileName)
+
+    suspend fun toggleSavedTitle(context: Context, title: String, profileName: String = activeProfile.name): Boolean = mutex.withLock {
+        val current = savedTitles(profileName)
+        val updated = if (title in current) current - title else current + title
+        savedLists = savedLists + (profileName to updated)
+        persist(context)
+        title in updated
+    }
+
     fun avatarColor(index: Int): Color = when (index) {
         1 -> Color(0xFF465B68)
         2 -> Color(0xFF665642)
@@ -88,7 +105,31 @@ object RexomiProfiles {
                 }
             }.toString()
             preferences[activeProfileKey] = activeProfile.name
+            preferences[savedListsKey] = JSONObject().apply {
+                savedLists.forEach { (profileName, titles) ->
+                    put(profileName, JSONArray(titles))
+                }
+            }.toString()
         }
+    }
+
+    private fun decodeSavedLists(json: String): Map<String, List<String>> = try {
+        val objectValue = JSONObject(json)
+        buildMap {
+            val names = objectValue.keys()
+            while (names.hasNext()) {
+                val name = names.next()
+                val titles = objectValue.optJSONArray(name) ?: continue
+                put(name, buildList {
+                    for (index in 0 until titles.length()) {
+                        val title = titles.optString(index).trim()
+                        if (title.isNotEmpty() && title !in this) add(title)
+                    }
+                })
+            }
+        }
+    } catch (_: Exception) {
+        emptyMap()
     }
 
     private fun decodeProfiles(json: String): List<RexomiProfile> = try {

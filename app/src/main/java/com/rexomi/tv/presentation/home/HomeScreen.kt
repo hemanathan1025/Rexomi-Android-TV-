@@ -37,11 +37,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.rexomi.tv.core.navigation.ScreenRoutes
+import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.theme.RexomiColors
 import com.rexomi.tv.presentation.browse.BrowseFrame
 import com.rexomi.tv.presentation.browse.PosterRail
@@ -58,6 +60,8 @@ fun HomeScreen(
 ) {
     var highlightedTab by remember { mutableStateOf("Home") }
     var suppressTabAutofocus by remember { mutableStateOf(false) }
+    val appContext = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
     val featuredFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     val listFocus = remember { FocusRequester() }
@@ -135,7 +139,8 @@ fun HomeScreen(
                 firstContinueFocus = rowFocus[0].first(),
                 nextContinueFocus = rowFocus[0].getOrElse(1) { rowFocus[0].first() },
                 onPlay = { onNavigate(ScreenRoutes.MovieDetails) },
-                onMyList = { handleNavigation(ScreenRoutes.MyList) },
+                myListAdded = RexomiProfiles.isSaved("Featured Title"),
+                onMyList = { scope.launch { RexomiProfiles.toggleSavedTitle(appContext, "Featured Title") } },
                 onSectionFocused = { highlightedTab = "Home" },
             )
 
@@ -250,17 +255,28 @@ fun HomeScreen(
                 onItemFocused = { highlightedTab = "Movies" },
                 onItemClick = { onNavigate(ScreenRoutes.MovieDetails) },
             )
-            PosterRail(
-                title = "My List",
-                sectionModifier = Modifier.bringIntoViewRequester(myListShortcutBringRequester),
-                count = 8,
-                posterHeight = 112.dp,
-                itemFocusRequesters = rowFocus[12],
-                itemUpFocusRequesters = rowFocus[11],
-                firstItemLeftFocusRequester = headerFocusRequester,
-                onItemFocused = { highlightedTab = "My List" },
-                onItemClick = { onNavigate(ScreenRoutes.MyList) },
-            )
+            if (RexomiProfiles.savedTitles().isEmpty()) {
+                EmptyMyListSection(
+                    sectionModifier = Modifier.bringIntoViewRequester(myListShortcutBringRequester),
+                    focusRequester = rowFocus[12].first(),
+                    upFocusRequester = rowFocus[11].first(),
+                    leftFocusRequester = headerFocusRequester,
+                    onSectionFocused = { highlightedTab = "My List" },
+                    onBrowse = { onNavigate(ScreenRoutes.LatestMovies) },
+                )
+            } else {
+                PosterRail(
+                    title = "My List",
+                    sectionModifier = Modifier.bringIntoViewRequester(myListShortcutBringRequester),
+                    itemTitles = RexomiProfiles.savedTitles().take(rowFocus[12].size),
+                    posterHeight = 112.dp,
+                    itemFocusRequesters = rowFocus[12],
+                    itemUpFocusRequesters = rowFocus[11],
+                    firstItemLeftFocusRequester = headerFocusRequester,
+                    onItemFocused = { highlightedTab = "My List" },
+                    onItemClick = { onNavigate(ScreenRoutes.MovieDetails) },
+                )
+            }
         }
     }
 }
@@ -274,6 +290,7 @@ private fun FeaturedBanner(
     firstContinueFocus: FocusRequester,
     nextContinueFocus: FocusRequester,
     onPlay: () -> Unit,
+    myListAdded: Boolean,
     onMyList: () -> Unit,
     onSectionFocused: () -> Unit,
 ) {
@@ -304,7 +321,7 @@ private fun FeaturedBanner(
                     onClick = onPlay,
                 )
                 StaticPill(
-                    text = "+  My List",
+                    text = if (myListAdded) "✓  In My List" else "+  My List",
                     modifier = Modifier.focusProperties {
                         down = nextContinueFocus
                         left = playFocus
@@ -347,6 +364,31 @@ private fun FeaturedBanner(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun EmptyMyListSection(
+    sectionModifier: Modifier,
+    focusRequester: FocusRequester,
+    upFocusRequester: FocusRequester,
+    leftFocusRequester: FocusRequester?,
+    onSectionFocused: () -> Unit,
+    onBrowse: () -> Unit,
+) {
+    Column(modifier = sectionModifier) {
+        Text("My List", color = RexomiColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        StaticPill(
+            text = "Your list is empty · Browse movies",
+            modifier = Modifier.focusProperties {
+                up = upFocusRequester
+                if (leftFocusRequester != null) left = leftFocusRequester
+            },
+            focusRequester = focusRequester,
+            onFocusChange = { if (it) onSectionFocused() },
+            onClick = onBrowse,
+        )
     }
 }
 

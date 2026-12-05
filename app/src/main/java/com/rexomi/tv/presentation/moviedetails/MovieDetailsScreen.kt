@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,11 +37,15 @@ import com.rexomi.tv.components.controls.TvPosterCard
 import com.rexomi.tv.components.controls.TvSectionTitle
 import com.rexomi.tv.components.controls.TvTopBar
 import com.rexomi.tv.core.theme.RexomiColors
+import com.rexomi.tv.core.profile.RexomiProfiles
+import kotlinx.coroutines.launch
 
 @Composable
 fun MovieDetailsScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
     val playFocus = FocusRequester()
-    var inMyList by remember { mutableStateOf(false) }
+    var inMyList by remember { mutableStateOf(RexomiProfiles.isSaved("Movie Title")) }
+    val appContext = LocalContext.current.applicationContext
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) { playFocus.requestFocus() }
     TvPage {
@@ -61,7 +66,11 @@ fun MovieDetailsScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {
                     Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvActionButton("▶  Play", selected = true, focusRequester = playFocus) { onNavigate("player") }
-                        TvActionButton(if (inMyList) "✓  Added to My List" else "＋  My List") { inMyList = !inMyList }
+                        TvActionButton(if (inMyList) "✓  Added to My List" else "＋  My List") {
+                            scope.launch {
+                                inMyList = RexomiProfiles.toggleSavedTitle(appContext, "Movie Title")
+                            }
+                        }
                     }
                     Spacer(Modifier.height(18.dp))
                     TvSectionTitle("Cast")
