@@ -3,6 +3,7 @@ package com.rexomi.tv.core.navigation
 object ScreenRoutes {
     const val Splash = "splash"
     const val ProfileSelection = "profile-selection"
+    const val Profile = "profile"
     const val Home = "home"
     const val TVDetails = "tv-details"
     const val Search = "search"

@@ -36,16 +36,20 @@ fun PlayerScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
     var playing by remember { mutableStateOf(false) }
     var seconds by remember { mutableIntStateOf(12) }
     var fullscreen by remember { mutableStateOf(false) }
+    val backFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     BackHandler(onBack = onBack)
-    LaunchedEffect(Unit) { playFocus.requestFocus() }
+    LaunchedEffect(Unit) { backFocus.requestFocus() }
     TvPage {
         Column(Modifier.fillMaxSize().background(RexomiColors.Background), verticalArrangement = Arrangement.SpaceBetween) {
-            if (!fullscreen) {
-                Column {
-                    Text("TV Show Title", color = RexomiColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text("S1 E1  •  Episode title", color = RexomiColors.Primary, fontSize = 15.sp)
-                    Text("Preview player UI · no video source connected", color = RexomiColors.Primary, fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                TvActionButton("‹  Back", selected = true, focusRequester = backFocus, onClick = onBack)
+                if (!fullscreen) {
+                    Column {
+                        Text("TV Show Title", color = RexomiColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text("S1 E1  •  Episode title", color = RexomiColors.Primary, fontSize = 15.sp)
+                        Text("Preview player UI · no video source connected", color = RexomiColors.Primary, fontSize = 13.sp)
+                    }
                 }
             }
             Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = 12.dp).background(RexomiColors.Surface1, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
