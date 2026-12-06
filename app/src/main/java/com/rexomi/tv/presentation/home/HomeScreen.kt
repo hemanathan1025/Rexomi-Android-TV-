@@ -88,14 +88,11 @@ fun HomeScreen(
         "My List" to rowFocus[12].first(),
     )
     val handleNavigation: (String) -> Unit = { route ->
-        val target = when (route) {
-            ScreenRoutes.Home -> featuredFocus
-            ScreenRoutes.LatestMovies -> rowFocus[4].first()
-            ScreenRoutes.PopularContent -> rowFocus[7].first()
-            ScreenRoutes.MyList -> rowFocus[12].first()
-            else -> null
+        if (route == ScreenRoutes.Home) {
+            featuredFocus.requestFocus()
+        } else {
+            onNavigate(route)
         }
-        if (target != null) target.requestFocus() else onNavigate(route)
     }
 
     LaunchedEffect(shortcutRoute) {
@@ -274,7 +271,10 @@ fun HomeScreen(
                     itemUpFocusRequesters = rowFocus[11],
                     firstItemLeftFocusRequester = headerFocusRequester,
                     onItemFocused = { highlightedTab = "My List" },
-                    onItemClick = { onNavigate(ScreenRoutes.MovieDetails) },
+                    onItemClick = { index ->
+                        val title = RexomiProfiles.savedTitles().getOrNull(index)
+                        onNavigate(if (title != null && RexomiProfiles.savedType(title) == "Shows") ScreenRoutes.TVDetails else ScreenRoutes.MovieDetails)
+                    },
                 )
             }
         }

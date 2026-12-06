@@ -65,6 +65,27 @@ private val tabs = listOf(
     "My List" to ScreenRoutes.MyList,
 )
 
+internal data class RexomiCatalogItem(
+    val title: String,
+    val type: String,
+    val genre: String,
+    val categories: Set<String>,
+)
+
+internal val RexomiSampleCatalog = listOf(
+    RexomiCatalogItem("Sci-Fi Galaxy", "Movies", "Sci-Fi", setOf("Featured", "Popular", "Trending")),
+    RexomiCatalogItem("Space Journey", "Movies", "Adventure", setOf("Featured", "Popular")),
+    RexomiCatalogItem("Distant Signal", "Movies", "Sci-Fi", setOf("Trending", "Latest")),
+    RexomiCatalogItem("The Last Planet", "Movies", "Sci-Fi", setOf("Popular", "Latest")),
+    RexomiCatalogItem("Night Orbit", "Shows", "Sci-Fi", setOf("Featured", "Popular", "Trending")),
+    RexomiCatalogItem("Science World", "Shows", "Documentary", setOf("Popular", "Latest")),
+    RexomiCatalogItem("The Passage", "Movies", "Drama", setOf("Trending", "Latest")),
+    RexomiCatalogItem("Afterlight", "Shows", "Drama", setOf("Featured", "Trending")),
+    RexomiCatalogItem("Space Adventures", "Shows", "Adventure", setOf("Popular", "Latest")),
+    RexomiCatalogItem("Dark Horizon", "Movies", "Thriller", setOf("Featured", "Latest")),
+    RexomiCatalogItem("Future Earth", "Shows", "Sci-Fi", setOf("Trending", "Latest")),
+    RexomiCatalogItem("Beyond Stars", "Movies", "Sci-Fi", setOf("Popular", "Trending")),
+)
 @Composable
 internal fun BrowseFrame(
     selectedTab: String,

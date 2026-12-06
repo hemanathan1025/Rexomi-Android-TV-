@@ -64,7 +64,7 @@ fun TVDetailsScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) 
                         TvActionButton("▶  Play Season 1", selected = true, focusRequester = playFocus) { onNavigate("player") }
                         TvActionButton(if (inMyList) "✓  Added to My List" else "＋  My List") {
                             scope.launch {
-                                inMyList = RexomiProfiles.toggleSavedTitle(appContext, "TV Show Title")
+                                inMyList = RexomiProfiles.toggleSavedTitle(appContext, "TV Show Title", type = "Shows")
                             }
                         }
                     }

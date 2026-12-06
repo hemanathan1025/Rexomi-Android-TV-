@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -23,19 +24,16 @@ import com.rexomi.tv.components.controls.TvSectionTitle
 import com.rexomi.tv.core.navigation.ScreenRoutes
 import com.rexomi.tv.core.theme.RexomiColors
 import com.rexomi.tv.presentation.browse.BrowseFrame
+import com.rexomi.tv.presentation.browse.RexomiSampleCatalog
 
-private data class SearchItem(
-    val title: String,
-    val type: String
-)
 
 @Composable
 fun SearchScreen(
     onNavigate: (String) -> Unit = {},
     onBack: () -> Unit = {}
 ) {
-    var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("All") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("All") }
 
     val firstKey = remember { FocusRequester() }
     val firstCategory = remember { FocusRequester() }
@@ -43,22 +41,7 @@ fun SearchScreen(
     val firstGenre = remember { FocusRequester() }
     val firstPoster = remember { FocusRequester() }
 
-    val allItems = remember {
-        listOf(
-            SearchItem("Sci-Fi Galaxy", "Movies"),
-            SearchItem("Space Journey", "Movies"),
-            SearchItem("Distant Signal", "Movies"),
-            SearchItem("The Last Planet", "Movies"),
-            SearchItem("Night Orbit", "Shows"),
-            SearchItem("Science World", "Shows"),
-            SearchItem("The Passage", "Movies"),
-            SearchItem("Afterlight", "Shows"),
-            SearchItem("Space Adventures", "Shows"),
-            SearchItem("Dark Horizon", "Movies"),
-            SearchItem("Future Earth", "Shows"),
-            SearchItem("Beyond Stars", "Movies")
-        )
-    }
+    val allItems = RexomiSampleCatalog
 
     val filteredItems = allItems.filter { item ->
         val matchesQuery = query.isBlank() ||

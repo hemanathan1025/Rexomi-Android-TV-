@@ -25,6 +25,7 @@ object RexomiProfiles {
     private val profilesKey = stringPreferencesKey("profiles")
     private val activeProfileKey = stringPreferencesKey("active_profile")
     private val savedListsKey = stringPreferencesKey("profile_saved_lists")
+    private val savedTypesKey = stringPreferencesKey("profile_saved_types")
     private val mutex = Mutex()
     private var isLoaded = false
 
@@ -38,6 +39,7 @@ object RexomiProfiles {
     var activeProfile by mutableStateOf(defaultProfiles.first())
         private set
     private var savedLists by mutableStateOf<Map<String, List<String>>>(emptyMap())
+    private var savedTypes by mutableStateOf<Map<String, Map<String, String>>>(emptyMap())
 
     suspend fun load(context: Context) = mutex.withLock {
         if (!isLoaded) {
@@ -54,6 +56,7 @@ object RexomiProfiles {
                 it.name == preferences[activeProfileKey]
             } ?: restoredProfiles.first()
             savedLists = decodeSavedLists(preferences[savedListsKey].orEmpty())
+            savedTypes = decodeSavedTypes(preferences[savedTypesKey].orEmpty())
             isLoaded = true
         }
     }
@@ -79,13 +82,19 @@ object RexomiProfiles {
     fun savedTitles(profileName: String = activeProfile.name): List<String> =
         savedLists[profileName].orEmpty()
 
+    fun savedType(title: String, profileName: String = activeProfile.name): String =
+        savedTypes[profileName]?.get(title) ?: if (title == "TV Show Title") "Shows" else "Movies"
+
     fun isSaved(title: String, profileName: String = activeProfile.name): Boolean =
         title in savedTitles(profileName)
 
-    suspend fun toggleSavedTitle(context: Context, title: String, profileName: String = activeProfile.name): Boolean = mutex.withLock {
+    suspend fun toggleSavedTitle(context: Context, title: String, profileName: String = activeProfile.name, type: String = "Movies"): Boolean = mutex.withLock {
         val current = savedTitles(profileName)
         val updated = if (title in current) current - title else current + title
+        val updatedTypes = savedTypes[profileName].orEmpty().toMutableMap()
+        if (title in updated) updatedTypes[title] = type else updatedTypes.remove(title)
         savedLists = savedLists + (profileName to updated)
+        savedTypes = savedTypes + (profileName to updatedTypes)
         persist(context)
         title in updated
     }
@@ -110,6 +119,13 @@ object RexomiProfiles {
                     put(profileName, JSONArray(titles))
                 }
             }.toString()
+            preferences[savedTypesKey] = JSONObject().apply {
+                savedTypes.forEach { (profileName, types) ->
+                    put(profileName, JSONObject().apply {
+                        types.forEach { (title, type) -> put(title, type) }
+                    })
+                }
+            }.toString()
         }
     }
 
@@ -124,6 +140,27 @@ object RexomiProfiles {
                     for (index in 0 until titles.length()) {
                         val title = titles.optString(index).trim()
                         if (title.isNotEmpty() && title !in this) add(title)
+                    }
+                })
+            }
+        }
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
+    private fun decodeSavedTypes(json: String): Map<String, Map<String, String>> = try {
+        val objectValue = JSONObject(json)
+        buildMap {
+            val profiles = objectValue.keys()
+            while (profiles.hasNext()) {
+                val profileName = profiles.next()
+                val types = objectValue.optJSONObject(profileName) ?: continue
+                put(profileName, buildMap {
+                    val titles = types.keys()
+                    while (titles.hasNext()) {
+                        val title = titles.next().trim()
+                        val type = types.optString(title)
+                        if (title.isNotEmpty() && type in listOf("Movies", "Shows")) put(title, type)
                     }
                 })
             }

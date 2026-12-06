@@ -68,16 +68,7 @@ fun AppNavigation() {
         ScreenRoutes.MyList
     )
     val navigateTo: (String) -> Unit = { route ->
-        if (route == ScreenRoutes.LatestMovies || route == ScreenRoutes.PopularContent || route == ScreenRoutes.MyList) {
-            pendingHomeShortcut = route
-            if (navController.currentDestination?.route != ScreenRoutes.Home) {
-                navController.navigate(ScreenRoutes.Home) {
-                    popUpTo(ScreenRoutes.Home) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }
-        } else if (route in topLevelRoutes) {
+        if (route in topLevelRoutes) {
             if (route == ScreenRoutes.Home && navController.currentDestination?.route != ScreenRoutes.Home) {
                 pendingHomeShortcut = ScreenRoutes.Home
             }
