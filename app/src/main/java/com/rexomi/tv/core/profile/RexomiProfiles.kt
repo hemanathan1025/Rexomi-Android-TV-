@@ -25,11 +25,29 @@ data class RexomiProfile(
     val avatarSeed: String,
 )
 
+data class PlaybackProgress(
+    val contentId: String,
+    val title: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val lastUpdated: Long = System.currentTimeMillis()
+) {
+    val progressFraction: Float
+        get() = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+    val isCompleted: Boolean
+        get() = progressFraction >= 0.95f || (durationMs > 0 && durationMs - positionMs <= 4000L)
+
+    val remainingMinutes: Int
+        get() = ((durationMs - positionMs).coerceAtLeast(0L) / 60000L).toInt()
+}
+
 object RexomiProfiles {
     private val profilesKey = stringPreferencesKey("profiles")
     private val activeProfileKey = stringPreferencesKey("active_profile")
     private val savedListsKey = stringPreferencesKey("profile_saved_lists")
     private val savedTypesKey = stringPreferencesKey("profile_saved_types")
+    private val playbackProgressKey = stringPreferencesKey("profile_playback_progress")
     private val mutex = Mutex()
     private var isLoaded = false
 
@@ -44,6 +62,7 @@ object RexomiProfiles {
         private set
     private var savedLists by mutableStateOf<Map<String, List<String>>>(emptyMap())
     private var savedTypes by mutableStateOf<Map<String, Map<String, String>>>(emptyMap())
+    private var playbackProgressMap by mutableStateOf<Map<String, Map<String, PlaybackProgress>>>(emptyMap())
 
     suspend fun load(context: Context) = mutex.withLock {
         if (!isLoaded) {
@@ -61,6 +80,7 @@ object RexomiProfiles {
             } ?: restoredProfiles.first()
             savedLists = decodeSavedLists(preferences[savedListsKey].orEmpty())
             savedTypes = decodeSavedTypes(preferences[savedTypesKey].orEmpty())
+            playbackProgressMap = decodePlaybackProgress(preferences[playbackProgressKey].orEmpty())
             isLoaded = true
         }
     }
@@ -119,7 +139,7 @@ object RexomiProfiles {
         savedLists[profileName].orEmpty()
 
     fun savedType(title: String, profileName: String = activeProfile.name): String =
-        savedTypes[profileName]?.get(title) ?: if (title == "TV Show Title") "Shows" else "Movies"
+        savedTypes[profileName]?.get(title) ?: "Movies"
 
     fun isSaved(title: String, profileName: String = activeProfile.name): Boolean =
         title in savedTitles(profileName)
@@ -135,12 +155,45 @@ object RexomiProfiles {
         title in updated
     }
 
+    suspend fun savePlaybackProgress(
+        context: Context,
+        contentId: String,
+        title: String,
+        positionMs: Long,
+        durationMs: Long,
+        profileName: String = activeProfile.name
+    ) = mutex.withLock {
+        if (positionMs <= 0 || durationMs <= 0) return@withLock
+        val currentProfileMap = playbackProgressMap[profileName].orEmpty().toMutableMap()
+        val progress = PlaybackProgress(contentId, title, positionMs, durationMs, System.currentTimeMillis())
+        currentProfileMap[contentId] = progress
+        playbackProgressMap = playbackProgressMap + (profileName to currentProfileMap)
+        persist(context)
+    }
+
+    fun getPlaybackProgress(contentId: String, profileName: String = activeProfile.name): PlaybackProgress? =
+        playbackProgressMap[profileName]?.get(contentId)
+
+    fun continueWatchingList(profileName: String = activeProfile.name): List<PlaybackProgress> =
+        playbackProgressMap[profileName].orEmpty().values
+            .filter { !it.isCompleted && it.positionMs > 2000L }
+            .sortedByDescending { it.lastUpdated }
+
     fun avatarColor(index: Int): Color = when (index) {
         1 -> Color(0xFF465B68)
         2 -> Color(0xFF665642)
         3 -> Color(0xFF5B4F68)
         else -> Color(0xFF526652)
     }
+
+    fun avatarName(index: Int): String = when (index.coerceIn(0, 3)) {
+        1 -> "Cats"
+        2 -> "Dogs"
+        3 -> "Bears"
+        else -> "Sprouts"
+    }
+
+    fun avatarStyle(index: Int): String = avatarName(index).lowercase()
 
     private suspend fun persist(context: Context) {
         context.applicationContext.rexomiProfileDataStore.edit { preferences ->
@@ -164,6 +217,21 @@ object RexomiProfiles {
                 savedTypes.forEach { (profileName, types) ->
                     put(profileName, JSONObject().apply {
                         types.forEach { (title, type) -> put(title, type) }
+                    })
+                }
+            }.toString()
+            preferences[playbackProgressKey] = JSONObject().apply {
+                playbackProgressMap.forEach { (profileName, map) ->
+                    put(profileName, JSONObject().apply {
+                        map.forEach { (contentId, item) ->
+                            put(contentId, JSONObject().apply {
+                                put("contentId", item.contentId)
+                                put("title", item.title)
+                                put("positionMs", item.positionMs)
+                                put("durationMs", item.durationMs)
+                                put("lastUpdated", item.lastUpdated)
+                            })
+                        }
                     })
                 }
             }.toString()
@@ -202,6 +270,36 @@ object RexomiProfiles {
                         val title = titles.next().trim()
                         val type = types.optString(title)
                         if (title.isNotEmpty() && type in listOf("Movies", "Shows")) put(title, type)
+                    }
+                })
+            }
+        }
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
+    private fun decodePlaybackProgress(json: String): Map<String, Map<String, PlaybackProgress>> = try {
+        val root = JSONObject(json)
+        buildMap {
+            val profiles = root.keys()
+            while (profiles.hasNext()) {
+                val profileName = profiles.next()
+                val mapObj = root.optJSONObject(profileName) ?: continue
+                put(profileName, buildMap {
+                    val contentIds = mapObj.keys()
+                    while (contentIds.hasNext()) {
+                        val contentId = contentIds.next()
+                        val item = mapObj.optJSONObject(contentId) ?: continue
+                        put(
+                            contentId,
+                            PlaybackProgress(
+                                contentId = item.optString("contentId", contentId),
+                                title = item.optString("title", "Title"),
+                                positionMs = item.optLong("positionMs", 0L),
+                                durationMs = item.optLong("durationMs", 0L),
+                                lastUpdated = item.optLong("lastUpdated", 0L)
+                            )
+                        )
                     }
                 })
             }

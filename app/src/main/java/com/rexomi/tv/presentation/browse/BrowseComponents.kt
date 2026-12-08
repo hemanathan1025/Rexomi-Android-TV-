@@ -39,14 +39,12 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +53,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.tv.material3.Text
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import androidx.compose.runtime.key
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import com.rexomi.tv.data.model.MediaItem
+import com.rexomi.tv.components.controls.SpotlightLoader
 import com.rexomi.tv.core.navigation.ScreenRoutes
 import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.profile.ProfileAvatar
@@ -69,27 +77,6 @@ private val tabs = listOf(
     "My List" to ScreenRoutes.MyList,
 )
 
-internal data class RexomiCatalogItem(
-    val title: String,
-    val type: String,
-    val genre: String,
-    val categories: Set<String>,
-)
-
-internal val RexomiSampleCatalog = listOf(
-    RexomiCatalogItem("Sci-Fi Galaxy", "Movies", "Sci-Fi", setOf("Featured", "Popular", "Trending")),
-    RexomiCatalogItem("Space Journey", "Movies", "Adventure", setOf("Featured", "Popular")),
-    RexomiCatalogItem("Distant Signal", "Movies", "Sci-Fi", setOf("Trending", "Latest")),
-    RexomiCatalogItem("The Last Planet", "Movies", "Sci-Fi", setOf("Popular", "Latest")),
-    RexomiCatalogItem("Night Orbit", "Shows", "Sci-Fi", setOf("Featured", "Popular", "Trending")),
-    RexomiCatalogItem("Science World", "Shows", "Documentary", setOf("Popular", "Latest")),
-    RexomiCatalogItem("The Passage", "Movies", "Drama", setOf("Trending", "Latest")),
-    RexomiCatalogItem("Afterlight", "Shows", "Drama", setOf("Featured", "Trending")),
-    RexomiCatalogItem("Space Adventures", "Shows", "Adventure", setOf("Popular", "Latest")),
-    RexomiCatalogItem("Dark Horizon", "Movies", "Thriller", setOf("Featured", "Latest")),
-    RexomiCatalogItem("Future Earth", "Shows", "Sci-Fi", setOf("Trending", "Latest")),
-    RexomiCatalogItem("Beyond Stars", "Movies", "Sci-Fi", setOf("Popular", "Trending")),
-)
 @Composable
 internal fun BrowseFrame(
     selectedTab: String,
@@ -109,13 +96,6 @@ internal fun BrowseFrame(
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(selectedTab, focusSelectedTab) {
         if (focusSelectedTab) selectedRequester?.requestFocus()
-    }
-    DisposableEffect(lifecycleOwner, selectedRequester, focusSelectedTab) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && focusSelectedTab) selectedRequester?.requestFocus()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Column(
@@ -320,8 +300,11 @@ internal fun BrowseFrame(
 internal fun PosterRail(
     title: String,
     sectionModifier: Modifier = Modifier,
-    count: Int = 9,
+    isLoading: Boolean = false,
+    loadingPhase: Float = 0f,
+    count: Int = 0,
     itemTitles: List<String>? = null,
+    mediaItems: List<MediaItem>? = null,
     posterHeight: Dp = 112.dp,
     selectedFirst: Boolean = false,
     firstItemFocusRequester: FocusRequester? = null,
@@ -340,12 +323,28 @@ internal fun PosterRail(
             modifier = Modifier.focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val cards = itemTitles ?: List(count) { "Title ${it + 1}" }
-            items(cards.indices.toList()) { index ->
+            if (isLoading) {
+                items(5) {
+                    SpotlightLoader(
+                        modifier = Modifier.width(104.dp).height(posterHeight).clip(
+                            RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 3.dp, bottomStart = 3.dp),
+                        ),
+                        phase = loadingPhase,
+                    )
+                }
+            } else {
+              val totalCount = mediaItems?.size ?: itemTitles?.size ?: count
+              items(totalCount) { index ->
+                val cardTitle = mediaItems?.getOrNull(index)?.title
+                    ?: itemTitles?.getOrNull(index).orEmpty()
+                val cardPosterUrl = mediaItems?.getOrNull(index)?.posterUrl
+
                 PosterCard(
                     index = index,
-                    title = cards[index],
+                    title = cardTitle,
+                    posterUrl = cardPosterUrl,
                     posterHeight = posterHeight,
+                    loadingPhase = loadingPhase,
                     initialFocus = focusTarget(itemFocusRequesters, index)
                         ?: if (index == 0) firstItemFocusRequester else null,
                     upFocusRequester = focusTarget(itemUpFocusRequesters, index)
@@ -356,6 +355,7 @@ internal fun PosterRail(
                     onFocused = { onItemFocused(index) },
                     onClick = { onItemClick(index) },
                 )
+              }
             }
         }
     }
@@ -368,7 +368,9 @@ private fun focusTarget(targets: List<FocusRequester>?, index: Int): FocusReques
 private fun PosterCard(
     index: Int,
     title: String,
+    posterUrl: String? = null,
     posterHeight: Dp,
+    loadingPhase: Float,
     initialFocus: FocusRequester?,
     upFocusRequester: FocusRequester?,
     downFocusRequester: FocusRequester?,
@@ -382,6 +384,11 @@ private fun PosterCard(
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     Column(modifier = Modifier.width(104.dp)) {
+        val posterShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 3.dp, bottomStart = 3.dp)
+        key(posterUrl) {
+          var imageLoaded by remember { mutableStateOf(posterUrl.isNullOrBlank()) }
+          var imageFailed by remember { mutableStateOf(false) }
+          val imageAlpha by animateFloatAsState(if (imageLoaded) 1f else 0f, tween(850), label = "posterFade")
         Box(
             modifier = Modifier
                 .then(if (initialFocus != null) Modifier.focusRequester(initialFocus) else Modifier)
@@ -404,7 +411,7 @@ private fun PosterCard(
                 }
                 .fillMaxWidth()
                 .height(posterHeight)
-                .clip(shape)
+                .clip(posterShape)
                 .background(
                     Brush.verticalGradient(
                         listOf(
@@ -422,12 +429,34 @@ private fun PosterCard(
                 )
                 .clickable(onClick = onClick)
                 .focusable(),
-        )
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            if (!posterUrl.isNullOrEmpty()) {
+                AsyncImage(
+                    model = posterUrl,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().alpha(imageAlpha),
+                    onSuccess = { imageLoaded = true },
+                    onError = { imageFailed = true },
+                )
+                if (!imageLoaded && !imageFailed) {
+                    SpotlightLoader(Modifier.fillMaxSize(), phase = loadingPhase)
+                }
+                if (imageFailed) {
+                    Text("Artwork unavailable", color = RexomiColors.Primary, fontSize = 9.sp)
+                }
+            } else {
+                Text("Artwork unavailable", color = RexomiColors.Primary, fontSize = 9.sp)
+            }
+        }
+        }
         Text(
             text = title,
             modifier = Modifier.padding(top = 4.dp),
             color = if (focused) RexomiColors.Accent else RexomiColors.Primary,
             fontSize = 9.sp,
+            maxLines = 1
         )
     }
 }

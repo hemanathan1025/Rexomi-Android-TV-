@@ -1,5 +1,7 @@
 package com.rexomi.tv.core.navigation
 
+import android.net.Uri
+
 object ScreenRoutes {
     const val Splash = "splash"
     const val ProfileSelection = "profile-selection"
@@ -21,4 +23,7 @@ object ScreenRoutes {
     const val EmptyResults = "empty-results"
     const val Error = "error"
     const val NoNetwork = "no-network"
+
+    fun player(contentId: String, title: String): String =
+        "$Player?contentId=${Uri.encode(contentId)}&title=${Uri.encode(title)}"
 }

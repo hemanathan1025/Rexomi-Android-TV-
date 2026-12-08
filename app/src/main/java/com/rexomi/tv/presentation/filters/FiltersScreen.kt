@@ -33,8 +33,10 @@ import com.rexomi.tv.components.controls.TvPage
 import com.rexomi.tv.components.controls.TvTopBar
 import com.rexomi.tv.core.navigation.ScreenRoutes
 import com.rexomi.tv.core.theme.RexomiColors
-import com.rexomi.tv.presentation.browse.RexomiCatalogItem
-import com.rexomi.tv.presentation.browse.RexomiSampleCatalog
+import com.rexomi.tv.data.model.MediaItem
+import com.rexomi.tv.presentation.viewmodel.TmdbViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 data class ContentFilters(
     val type: String = "All",
@@ -62,15 +64,19 @@ val ContentFiltersSaver: Saver<ContentFilters, Any> = mapSaver(
     },
 )
 
-internal fun filterCatalogItems(items: List<RexomiCatalogItem>, filters: ContentFilters): List<RexomiCatalogItem> =
+internal fun filterCatalogItems(
+    items: List<MediaItem>,
+    filters: ContentFilters,
+    categoriesById: Map<String, Set<String>> = emptyMap(),
+): List<MediaItem> =
     items
-        .filter { filters.type == "All" || it.type == filters.type }
-        .filter { filters.genre == "Any" || it.genre == filters.genre }
-        .filter { filters.category == "All" || filters.category in it.categories }
+        .filter { filters.type == "All" || it.mediaType == filters.type }
+        .filter { filters.genre == "Any" || it.genres.any { genre -> genre.equals(filters.genre, ignoreCase = true) } }
+        .filter { filters.category == "All" || filters.category in categoriesById[it.id].orEmpty() }
         .let { matches ->
             when (filters.sort) {
                 "A-Z" -> matches.sortedBy { it.title }
-                else -> matches.sortedByDescending { "Popular" in it.categories }
+                else -> matches.sortedByDescending { it.rating }
             }
         }
 
@@ -138,9 +144,12 @@ fun ContentFilterButton(
 
 @Composable
 fun FiltersScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
+    val tmdbViewModel: TmdbViewModel = viewModel()
     var filters by remember { mutableStateOf(ContentFilters()) }
-    val genres = RexomiSampleCatalog.map { it.genre }.distinct()
-    val categories = RexomiSampleCatalog.flatMap { it.categories }.distinct()
+    val popularMovies by tmdbViewModel.popularMovies.collectAsStateWithLifecycle()
+    val popularTv by tmdbViewModel.popularTv.collectAsStateWithLifecycle()
+    val genres = (popularMovies + popularTv).flatMap { it.genres }.distinct()
+    val categories = listOf("Popular")
     BackHandler(onBack = onBack)
     TvPage {
         Column(Modifier.fillMaxSize()) {

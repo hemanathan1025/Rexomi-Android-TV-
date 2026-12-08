@@ -11,35 +11,61 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Text
 import com.rexomi.tv.core.navigation.ScreenRoutes
 import com.rexomi.tv.core.theme.RexomiColors
+import com.rexomi.tv.data.model.MediaItem
 import com.rexomi.tv.presentation.browse.BrowseFrame
 import com.rexomi.tv.presentation.browse.PosterRail
-import com.rexomi.tv.presentation.browse.RexomiSampleCatalog
 import com.rexomi.tv.presentation.filters.ContentFilterButton
 import com.rexomi.tv.presentation.filters.ContentFilters
 import com.rexomi.tv.presentation.filters.ContentFiltersSaver
 import com.rexomi.tv.presentation.filters.filterCatalogItems
+import com.rexomi.tv.presentation.viewmodel.HomeData
+import com.rexomi.tv.presentation.viewmodel.TmdbViewModel
+import com.rexomi.tv.presentation.viewmodel.UiState
 
 @Composable
 fun PopularContentScreen(onNavigate: (String) -> Unit) {
+    val tmdbViewModel: TmdbViewModel = viewModel()
+    val homeState by tmdbViewModel.homeState.collectAsStateWithLifecycle()
+    val popularTv by tmdbViewModel.popularTv.collectAsStateWithLifecycle()
+    val homeData = (homeState as? UiState.Success<HomeData>)?.data
     var filters by rememberSaveable(stateSaver = ContentFiltersSaver) {
         mutableStateOf(ContentFilters(type = "Shows"))
     }
     val firstShow = remember { FocusRequester() }
-    val shows = RexomiSampleCatalog.filter { it.type == "Shows" }
-    val genres = shows.map { it.genre }.distinct()
-    val categories = shows.flatMap { it.categories }.distinct()
-    val filteredShows = filterCatalogItems(shows, filters)
+    val groups = linkedMapOf(
+        "Popular" to (popularTv + homeData?.popularTvShows.orEmpty()).distinctBy(MediaItem::id),
+        "On the Air" to homeData?.ongoingShows.orEmpty(),
+        "Airing Today" to homeData?.airingTodayShows.orEmpty(),
+    )
+    val allShows = groups.values.flatten().distinctBy(MediaItem::id)
+    val categoriesById = remember(groups) {
+        buildMap<String, Set<String>> {
+            groups.forEach { (category, items) ->
+                items.forEach { item -> put(item.id, get(item.id).orEmpty() + category) }
+            }
+        }
+    }
+    val genres = allShows.flatMap(MediaItem::genres).distinct().sorted()
+    val filteredShows = filterCatalogItems(allShows, filters, categoriesById)
+    val loading = homeState is UiState.Loading && allShows.isEmpty()
 
-    BrowseFrame(selectedTab = "Shows", onNavigate = onNavigate, compactHeader = true, contentEntryFocusRequester = firstShow) { headerFocusRequester ->
+    BrowseFrame(
+        selectedTab = "Shows",
+        onNavigate = onNavigate,
+        compactHeader = true,
+        contentEntryFocusRequester = firstShow,
+    ) { headerFocusRequester ->
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -53,27 +79,38 @@ fun PopularContentScreen(onNavigate: (String) -> Unit) {
                 ContentFilterButton(
                     filters = filters,
                     genres = genres,
-                    categories = categories,
+                    categories = groups.keys.toList(),
                     showType = false,
                     clearFilters = ContentFilters(type = "Shows"),
-                    onApply = { filters = it },
+                    onApply = { filters = it.copy(type = "Shows") },
                 )
             }
             Text("${filteredShows.size} shows", color = RexomiColors.Primary)
-            PosterRail(
-                title = if (filters.category == "All") "All Shows" else "${filters.category} Shows",
-                itemTitles = filteredShows.map { it.title },
-                posterHeight = 82.dp,
-                selectedFirst = true,
-                firstItemFocusRequester = firstShow,
-                firstItemUpFocusRequester = headerFocusRequester,
-            ) { onNavigate(ScreenRoutes.TVDetails) }
+            if (filteredShows.isEmpty() && !loading) {
+                Text("No shows match these filters.", color = RexomiColors.Primary)
+            } else {
+                PosterRail(
+                    title = if (filters.category == "All") "Shows" else filters.category,
+                    mediaItems = filteredShows,
+                    isLoading = loading,
+                    posterHeight = 112.dp,
+                    selectedFirst = true,
+                    firstItemFocusRequester = firstShow,
+                    firstItemUpFocusRequester = headerFocusRequester,
+                ) { index ->
+                    filteredShows.getOrNull(index)?.let { item ->
+                        onNavigate("${ScreenRoutes.TVDetails}?id=${item.id}")
+                    }
+                }
+            }
             if (filters.category == "All") {
-                listOf("Featured", "Popular", "Trending", "Latest").forEach { collection ->
-                    val titles = filterCatalogItems(shows, filters.copy(category = collection)).map { it.title }
-                    if (titles.isNotEmpty()) {
-                        PosterRail("$collection Shows", itemTitles = titles, posterHeight = 82.dp) {
-                            onNavigate(ScreenRoutes.TVDetails)
+                groups.forEach { (category, items) ->
+                    val visible = filterCatalogItems(items, filters.copy(category = "All"))
+                    if (visible.isNotEmpty()) {
+                        PosterRail(category, mediaItems = visible, posterHeight = 112.dp) { index ->
+                            visible.getOrNull(index)?.let { item ->
+                                onNavigate("${ScreenRoutes.TVDetails}?id=${item.id}")
+                            }
                         }
                     }
                 }

@@ -16,8 +16,8 @@ import com.rexomi.tv.presentation.audiosubtitles.AudioSubtitlesScreen
 import com.rexomi.tv.presentation.createprofile.CreateProfileScreen
 import com.rexomi.tv.presentation.emptyresults.EmptyResultsScreen
 import com.rexomi.tv.presentation.error.ErrorScreen
-import com.rexomi.tv.presentation.filters.FiltersScreen
 import com.rexomi.tv.presentation.genres.GenresScreen
+import com.rexomi.tv.presentation.filters.FiltersScreen
 import com.rexomi.tv.presentation.home.HomeScreen
 import com.rexomi.tv.presentation.latestmovies.LatestMoviesScreen
 import com.rexomi.tv.presentation.loading.LoadingScreen
@@ -146,30 +146,41 @@ fun AppNavigation() {
             )
         }
 
-        composable(ScreenRoutes.TVDetails) {
+        composable(
+            route = "${ScreenRoutes.TVDetails}?id={id}",
+            arguments = listOf(androidx.navigation.navArgument("id") { defaultValue = "" })
+        ) { backStackEntry ->
+            val id = backStackEntry.arguments?.getString("id").orEmpty()
             TVDetailsScreen(
-                onNavigate = { route ->
-                    navigateTo(route)
-                },
+                seriesId = id.ifEmpty { "1399" },
+                onNavigate = { route -> navigateTo(route) },
                 onBack = goBack
             )
         }
 
-        composable(ScreenRoutes.MovieDetails) {
+        composable(
+            route = "${ScreenRoutes.MovieDetails}?id={id}",
+            arguments = listOf(androidx.navigation.navArgument("id") { defaultValue = "" })
+        ) { backStackEntry ->
+            val id = backStackEntry.arguments?.getString("id").orEmpty()
             MovieDetailsScreen(
-                onNavigate = { route ->
-                    navigateTo(route)
-                },
+                movieId = id.ifEmpty { "550" },
+                onNavigate = { route -> navigateTo(route) },
                 onBack = goBack
             )
         }
 
-        composable(ScreenRoutes.Player) {
+        composable(
+            route = "${ScreenRoutes.Player}?contentId={contentId}&title={title}",
+            arguments = listOf(
+                androidx.navigation.navArgument("contentId") { defaultValue = "sample_30s" },
+                androidx.navigation.navArgument("title") { defaultValue = "Sample 30s MP4" },
+            ),
+        ) { backStackEntry ->
             PlayerScreen(
-                onNavigate = { route ->
-                    navigateTo(route)
-                },
-                onBack = goBack
+                contentId = backStackEntry.arguments?.getString("contentId").orEmpty(),
+                title = backStackEntry.arguments?.getString("title").orEmpty(),
+                onBack = goBack,
             )
         }
 
@@ -220,10 +231,8 @@ fun AppNavigation() {
 
         composable(ScreenRoutes.Filters) {
             FiltersScreen(
-                onNavigate = { route ->
-                    navController.navigate(route)
-                },
-                onBack = goBack
+                onNavigate = { route -> navigateTo(route) },
+                onBack = goBack,
             )
         }
 
