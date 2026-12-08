@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -54,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.tv.material3.Text
 import com.rexomi.tv.core.navigation.ScreenRoutes
 import com.rexomi.tv.core.profile.RexomiProfiles
+import com.rexomi.tv.core.profile.ProfileAvatar
 import com.rexomi.tv.core.theme.RexomiColors
 import kotlinx.coroutines.launch
 
@@ -92,6 +96,7 @@ internal fun BrowseFrame(
     onNavigate: (String) -> Unit,
     highlightedTab: String = selectedTab,
     focusSelectedTab: Boolean = true,
+    compactHeader: Boolean = false,
     contentEntryFocusRequester: FocusRequester? = null,
     tabContentFocusRequesters: Map<String, FocusRequester> = emptyMap(),
     content: @Composable ColumnScope.(FocusRequester?) -> Unit,
@@ -100,6 +105,7 @@ internal fun BrowseFrame(
         (tabs.map { it.first } + "Profile").associateWith { FocusRequester() }
     }
     val selectedRequester = focusRequesters[selectedTab]
+    val useCompactHeader = compactHeader && LocalConfiguration.current.screenWidthDp < 700
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(selectedTab, focusSelectedTab) {
         if (focusSelectedTab) selectedRequester?.requestFocus()
@@ -118,7 +124,97 @@ internal fun BrowseFrame(
             .background(RexomiColors.Background)
             .padding(horizontal = 40.dp, vertical = 22.dp),
     ) {
-        Row(
+        if (useCompactHeader) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(42.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Text("Rexomi", color = RexomiColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                var profileFocused by remember { mutableStateOf(false) }
+                val activeProfile = RexomiProfiles.activeProfile
+                Row(
+                    modifier = Modifier
+                        .focusRequester(focusRequesters.getValue("Profile"))
+                        .focusProperties {
+                            left = focusRequesters.getValue(tabs.last().first)
+                            right = focusRequesters.getValue("Profile")
+                            if (contentEntryFocusRequester != null) down = contentEntryFocusRequester
+                        }
+                        .onFocusChanged { profileFocused = it.isFocused }
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(if (profileFocused) RexomiColors.Accent else RexomiColors.Surface1)
+                        .then(if (profileFocused) Modifier.border(2.dp, RexomiColors.FocusRing, RoundedCornerShape(24.dp)) else Modifier)
+                        .clickable { onNavigate(ScreenRoutes.Profile) }
+                        .focusable(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        Modifier.size(28.dp).background(RexomiColors.Surface1, CircleShape),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        ProfileAvatar(activeProfile.avatarStyle, activeProfile.avatarSeed, Modifier.size(28.dp).clip(CircleShape))
+                    }
+                    Text(
+                        activeProfile.name,
+                        color = if (profileFocused) RexomiColors.Background else RexomiColors.Text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                tabs.forEachIndexed { index, (label, route) ->
+                    val active = label == highlightedTab
+                    var focused by remember { mutableStateOf(false) }
+                    val shape = RoundedCornerShape(22.dp)
+                    Box(
+                        modifier = Modifier
+                            .focusRequester(focusRequesters.getValue(label))
+                            .focusProperties {
+                                left = focusRequesters.getValue(if (index == 0) label else tabs[index - 1].first)
+                                right = focusRequesters.getValue(if (index == tabs.lastIndex) "Profile" else tabs[index + 1].first)
+                                val entryFocus = tabContentFocusRequesters[label]
+                                    ?: if (label == selectedTab) contentEntryFocusRequester else null
+                                if (entryFocus != null) down = entryFocus
+                            }
+                            .onFocusChanged { focused = it.isFocused }
+                            .clip(shape)
+                            .background(if (active || focused) RexomiColors.Accent else Color.Transparent)
+                            .then(if (focused) Modifier.border(2.dp, RexomiColors.FocusRing, shape) else Modifier)
+                            .clickable { onNavigate(route) }
+                            .onKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                val destinationIndex = when (event.key) {
+                                    Key.DirectionLeft -> index - 1
+                                    Key.DirectionRight -> index + 1
+                                    else -> return@onKeyEvent false
+                                }
+                                if (destinationIndex !in tabs.indices) return@onKeyEvent false
+
+                                val (destinationLabel, destinationRoute) = tabs[destinationIndex]
+                                focusRequesters.getValue(destinationLabel).requestFocus()
+                                onNavigate(destinationRoute)
+                                true
+                            }
+                            .focusable()
+                            .padding(horizontal = 15.dp, vertical = 9.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active || focused) RexomiColors.Background else RexomiColors.Text,
+                            fontSize = 13.sp,
+                            fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        } else Row(
             modifier = Modifier.fillMaxWidth().height(42.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -201,10 +297,10 @@ internal fun BrowseFrame(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
-                    Modifier.size(28.dp).background(RexomiProfiles.avatarColor(activeProfile.avatarIndex), CircleShape),
+                    Modifier.size(28.dp).background(RexomiColors.Surface1, CircleShape),
                     contentAlignment = androidx.compose.ui.Alignment.Center,
                 ) {
-                    Text((activeProfile.avatarIndex + 1).toString(), color = RexomiColors.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    ProfileAvatar(activeProfile.avatarStyle, activeProfile.avatarSeed, Modifier.size(28.dp).clip(CircleShape))
                 }
                 Text(
                     activeProfile.name,

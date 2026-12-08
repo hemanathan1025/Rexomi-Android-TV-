@@ -33,6 +33,7 @@ import com.rexomi.tv.presentation.splash.SplashScreen
 import com.rexomi.tv.presentation.trending.TrendingScreen
 import com.rexomi.tv.presentation.tvdetails.TVDetailsScreen
 import com.rexomi.tv.core.profile.RexomiProfiles
+import com.rexomi.tv.core.profile.RexomiProfile
 
 @Composable
 fun AppNavigation() {
@@ -42,6 +43,7 @@ fun AppNavigation() {
     var profilesLoaded by remember { mutableStateOf(false) }
     var splashFinished by remember { mutableStateOf(false) }
     var pendingHomeShortcut by remember { mutableStateOf<String?>(null) }
+    var profileBeingEdited by remember { mutableStateOf<RexomiProfile?>(null) }
     LaunchedEffect(appContext) {
         RexomiProfiles.load(appContext)
         profilesLoaded = true
@@ -102,7 +104,10 @@ fun AppNavigation() {
                         }
                     }
                 },
-                onAddProfile = { navigateTo(ScreenRoutes.CreateProfile) },
+                onAddProfile = {
+                    profileBeingEdited = null
+                    navigateTo(ScreenRoutes.CreateProfile)
+                },
                 onBack = goBack
             )
         }
@@ -110,7 +115,14 @@ fun AppNavigation() {
         composable(ScreenRoutes.Profile) {
             ProfileScreen(
                 onMyList = { navigateTo(ScreenRoutes.MyList) },
-                onAddProfile = { navigateTo(ScreenRoutes.CreateProfile) },
+                onAddProfile = {
+                    profileBeingEdited = null
+                    navigateTo(ScreenRoutes.CreateProfile)
+                },
+                onEditProfile = { profile ->
+                    profileBeingEdited = profile
+                    navigateTo(ScreenRoutes.CreateProfile)
+                },
                 onBack = goBack,
             )
         }
@@ -163,8 +175,14 @@ fun AppNavigation() {
 
         composable(ScreenRoutes.CreateProfile) {
             CreateProfileScreen(
-                onComplete = { navController.popBackStack() },
-                onBack = goBack
+                profile = profileBeingEdited,
+                onComplete = {
+                    navController.popBackStack()
+                    profileBeingEdited = null
+                },
+                onBack = {
+                    goBack()
+                },
             )
         }
 

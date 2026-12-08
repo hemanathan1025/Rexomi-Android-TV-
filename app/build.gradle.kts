@@ -45,6 +45,7 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
+    implementation(libs.coil.svg)
     implementation(libs.coil.network.okhttp)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

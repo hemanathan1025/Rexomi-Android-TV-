@@ -19,7 +19,11 @@ import java.io.IOException
 
 private val Context.rexomiProfileDataStore by preferencesDataStore(name = "rexomi_profiles")
 
-data class RexomiProfile(val name: String, val avatarIndex: Int)
+data class RexomiProfile(
+    val name: String,
+    val avatarStyle: String,
+    val avatarSeed: String,
+)
 
 object RexomiProfiles {
     private val profilesKey = stringPreferencesKey("profiles")
@@ -30,9 +34,9 @@ object RexomiProfiles {
     private var isLoaded = false
 
     private val defaultProfiles = listOf(
-        RexomiProfile("Profile 1", 0),
-        RexomiProfile("Profile 2", 1),
-        RexomiProfile("Profile 3", 2),
+        RexomiProfile("Profile 1", "cats", "profile-1"),
+        RexomiProfile("Profile 2", "dogs", "profile-2"),
+        RexomiProfile("Profile 3", "bears", "profile-3"),
     )
 
     val profiles = mutableStateListOf<RexomiProfile>().apply { addAll(defaultProfiles) }
@@ -61,15 +65,47 @@ object RexomiProfiles {
         }
     }
 
-    suspend fun add(context: Context, name: String, avatarIndex: Int): RexomiProfile? = mutex.withLock {
+    suspend fun add(context: Context, name: String, avatarStyle: String, avatarSeed: String): RexomiProfile? = mutex.withLock {
         val cleanName = name.trim()
         val existing = profiles.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
         if (cleanName.isEmpty() || existing != null) return@withLock null
 
-        val profile = RexomiProfile(cleanName, avatarIndex.coerceIn(0, 3))
+        val style = avatarStyle.takeIf { it in avatarStyles } ?: "cats"
+        val profile = RexomiProfile(cleanName, style, avatarSeed.ifBlank { "$style-1" })
         profiles.add(profile)
         persist(context)
         profile
+    }
+
+    suspend fun update(
+        context: Context,
+        original: RexomiProfile,
+        name: String,
+        avatarStyle: String,
+        avatarSeed: String,
+    ): RexomiProfile? = mutex.withLock {
+        val cleanName = name.trim()
+        val existing = profiles.firstOrNull {
+            it != original && it.name.equals(cleanName, ignoreCase = true)
+        }
+        if (cleanName.isEmpty() || existing != null) return@withLock null
+        val index = profiles.indexOf(original)
+        if (index < 0) return@withLock null
+
+        val style = avatarStyle.takeIf { it in avatarStyles } ?: "cats"
+        val updated = RexomiProfile(cleanName, style, avatarSeed.ifBlank { "$style-1" })
+        profiles[index] = updated
+        if (original.name != cleanName) {
+            savedLists = savedLists.toMutableMap().apply {
+                remove(original.name)?.let { put(cleanName, it) }
+            }
+            savedTypes = savedTypes.toMutableMap().apply {
+                remove(original.name)?.let { put(cleanName, it) }
+            }
+        }
+        if (activeProfile == original) activeProfile = updated
+        persist(context)
+        updated
     }
 
     suspend fun select(context: Context, profile: RexomiProfile) = mutex.withLock {
@@ -110,7 +146,12 @@ object RexomiProfiles {
         context.applicationContext.rexomiProfileDataStore.edit { preferences ->
             preferences[profilesKey] = JSONArray().apply {
                 profiles.forEach { profile ->
-                    put(JSONObject().put("name", profile.name).put("avatar", profile.avatarIndex))
+                    put(
+                        JSONObject()
+                            .put("name", profile.name)
+                            .put("avatarStyle", profile.avatarStyle)
+                            .put("avatarSeed", profile.avatarSeed),
+                    )
                 }
             }.toString()
             preferences[activeProfileKey] = activeProfile.name
@@ -176,11 +217,18 @@ object RexomiProfiles {
                 val item = array.optJSONObject(index) ?: continue
                 val name = item.optString("name").trim()
                 if (name.isNotEmpty() && none { it.name.equals(name, ignoreCase = true) }) {
-                    add(RexomiProfile(name, item.optInt("avatar", 0).coerceIn(0, 3)))
+                    val legacyAvatar = item.optInt("avatar", index).coerceIn(0, 3)
+                    val style = item.optString("avatarStyle")
+                        .takeIf { it in avatarStyles }
+                        ?: avatarStyles[legacyAvatar.coerceAtMost(avatarStyles.lastIndex)]
+                    val seed = item.optString("avatarSeed").ifBlank { "profile-${legacyAvatar + 1}" }
+                    add(RexomiProfile(name, style, seed))
                 }
             }
         }
     } catch (_: Exception) {
         emptyList()
     }
+
+    private val avatarStyles = listOf("cats", "dogs", "bears")
 }

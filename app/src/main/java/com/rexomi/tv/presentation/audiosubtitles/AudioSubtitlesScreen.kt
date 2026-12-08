@@ -32,7 +32,7 @@ import com.rexomi.tv.core.theme.RexomiColors
 fun AudioSubtitlesScreen(onBack: () -> Unit = {}) {
     var audio by remember { mutableStateOf("Track 1 (default)") }
     var subtitles by remember { mutableStateOf("Off") }
-    val firstFocus = FocusRequester()
+    val firstFocus = remember { FocusRequester() }
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) { firstFocus.requestFocus() }
     TvPage {

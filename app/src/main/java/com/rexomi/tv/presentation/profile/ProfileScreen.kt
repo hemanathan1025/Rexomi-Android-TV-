@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -40,6 +41,7 @@ import com.rexomi.tv.components.controls.TvActionButton
 import com.rexomi.tv.components.controls.TvPage
 import com.rexomi.tv.components.controls.TvTopBar
 import com.rexomi.tv.core.profile.RexomiProfile
+import com.rexomi.tv.core.profile.ProfileAvatar
 import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.theme.RexomiColors
 import kotlinx.coroutines.launch
@@ -48,6 +50,7 @@ import kotlinx.coroutines.launch
 fun ProfileScreen(
     onMyList: () -> Unit,
     onAddProfile: () -> Unit,
+    onEditProfile: (RexomiProfile) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
@@ -67,16 +70,9 @@ fun ProfileScreen(
                 Column(Modifier.weight(0.9f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                         Box(
-                            Modifier.size(102.dp)
-                                .background(RexomiProfiles.avatarColor(activeProfile.avatarIndex), CircleShape),
-                            contentAlignment = Alignment.Center,
+                            Modifier.size(102.dp).clip(CircleShape).background(RexomiColors.Surface1),
                         ) {
-                            Text(
-                                (activeProfile.avatarIndex + 1).toString(),
-                                color = RexomiColors.Text,
-                                fontSize = 38.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            ProfileAvatar(activeProfile.avatarStyle, activeProfile.avatarSeed, Modifier.size(102.dp).clip(CircleShape))
                         }
                         Column {
                             Text(activeProfile.name, color = RexomiColors.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
@@ -99,6 +95,7 @@ fun ProfileScreen(
                     Spacer(Modifier.height(24.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvActionButton("View My List", selected = true, onClick = onMyList)
+                        TvActionButton("Edit profile", onClick = { onEditProfile(activeProfile) })
                         TvActionButton("Add profile", onClick = onAddProfile)
                     }
                 }
@@ -142,7 +139,8 @@ private fun ProfileSwitcherCard(
             modifier = Modifier
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .size(120.dp)
-                .background(RexomiProfiles.avatarColor(profile.avatarIndex), shape)
+                .clip(shape)
+                .background(RexomiColors.Surface1, shape)
                 .then(
                     when {
                         focused -> Modifier.border(3.dp, RexomiColors.FocusRing, shape)
@@ -155,7 +153,7 @@ private fun ProfileSwitcherCard(
                 .focusable(),
             contentAlignment = Alignment.Center,
         ) {
-            Text((profile.avatarIndex + 1).toString(), color = RexomiColors.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            ProfileAvatar(profile.avatarStyle, profile.avatarSeed, Modifier.size(120.dp).clip(shape))
         }
         Text(
             profile.name,

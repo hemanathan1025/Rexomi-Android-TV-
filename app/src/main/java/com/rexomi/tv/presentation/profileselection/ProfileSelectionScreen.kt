@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.rexomi.tv.components.controls.TvPage
 import com.rexomi.tv.components.controls.TvTopBar
+import com.rexomi.tv.core.profile.ProfileAvatar
 import com.rexomi.tv.core.profile.RexomiProfile
 import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.theme.RexomiColors
@@ -111,7 +113,6 @@ private fun ProfileCard(
     label: String = profile?.name ?: "Add profile",
     isAdd: Boolean = false,
     selected: Boolean = false,
-    avatarIndex: Int = profile?.avatarIndex ?: 0,
     focusRequester: FocusRequester? = null,
     onClick: () -> Unit,
 ) {
@@ -125,10 +126,7 @@ private fun ProfileCard(
                 .size(width = 150.dp, height = 210.dp)
                 .then(
                     if (isAdd) Modifier.background(RexomiColors.Surface1, shape)
-                    else Modifier.background(
-                        Brush.verticalGradient(listOf(RexomiProfiles.avatarColor(avatarIndex), Color(0xFF17191A))),
-                        shape,
-                    ),
+                    else Modifier.background(Brush.verticalGradient(listOf(RexomiColors.Surface1, Color(0xFF17191A))), shape),
                 )
                 .then(
                     when {
@@ -149,7 +147,11 @@ private fun ProfileCard(
                 .focusable(),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (isAdd) "+" else (avatarIndex + 1).toString(), color = RexomiColors.Text, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+            if (isAdd) {
+                Text("+", color = RexomiColors.Text, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+            } else if (profile != null) {
+                ProfileAvatar(profile.avatarStyle, profile.avatarSeed, Modifier.size(142.dp).clip(RoundedCornerShape(18.dp)))
+            }
         }
         Spacer(Modifier.height(12.dp))
         Text(

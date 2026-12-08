@@ -18,9 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -42,8 +40,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun MovieDetailsScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
-    val playFocus = FocusRequester()
-    var inMyList by remember { mutableStateOf(RexomiProfiles.isSaved("Movie Title")) }
+    val playFocus = remember { FocusRequester() }
+    val inMyList = RexomiProfiles.isSaved("Movie Title")
     val appContext = LocalContext.current.applicationContext
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     BackHandler(onBack = onBack)
@@ -66,11 +64,7 @@ fun MovieDetailsScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {
                     Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvActionButton("▶  Play", selected = true, focusRequester = playFocus) { onNavigate("player") }
-                        TvActionButton(if (inMyList) "✓  Added to My List" else "＋  My List") {
-                            scope.launch {
-                                inMyList = RexomiProfiles.toggleSavedTitle(appContext, "Movie Title")
-                            }
-                        }
+                        TvActionButton(if (inMyList) "Remove from My List" else "Add to My List", selected = inMyList) { scope.launch { RexomiProfiles.toggleSavedTitle(appContext, "Movie Title") } }
                     }
                     Spacer(Modifier.height(18.dp))
                     TvSectionTitle("Cast")

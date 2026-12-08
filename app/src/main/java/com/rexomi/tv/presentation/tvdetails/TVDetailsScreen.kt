@@ -44,7 +44,7 @@ fun TVDetailsScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) 
     var inMyList by remember { mutableStateOf(RexomiProfiles.isSaved("TV Show Title")) }
     val appContext = LocalContext.current.applicationContext
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val playFocus = FocusRequester()
+    val playFocus = remember { FocusRequester() }
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) { playFocus.requestFocus() }
     TvPage {
