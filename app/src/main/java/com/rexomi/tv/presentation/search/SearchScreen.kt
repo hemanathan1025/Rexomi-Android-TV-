@@ -1,4 +1,3 @@
-
 package com.rexomi.tv.presentation.search
 
 import androidx.activity.compose.BackHandler
@@ -15,6 +14,8 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Text
 
 import com.rexomi.tv.components.controls.TvActionButton
@@ -24,33 +25,33 @@ import com.rexomi.tv.components.controls.TvSectionTitle
 import com.rexomi.tv.core.navigation.ScreenRoutes
 import com.rexomi.tv.core.theme.RexomiColors
 import com.rexomi.tv.presentation.browse.BrowseFrame
-import com.rexomi.tv.presentation.browse.RexomiSampleCatalog
-
+import com.rexomi.tv.presentation.viewmodel.TmdbViewModel
 
 @Composable
 fun SearchScreen(
     onNavigate: (String) -> Unit = {},
     onBack: () -> Unit = {}
 ) {
+    val tmdbViewModel: TmdbViewModel = viewModel()
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("All") }
 
     val firstKey = remember { FocusRequester() }
     val firstCategory = remember { FocusRequester() }
-    val addFilterFocus = remember { FocusRequester() }
-    val firstGenre = remember { FocusRequester() }
     val firstPoster = remember { FocusRequester() }
 
-    val allItems = RexomiSampleCatalog
+    val tmdbResults by tmdbViewModel.searchResults.collectAsStateWithLifecycle()
+    val popularMovies by tmdbViewModel.popularMovies.collectAsStateWithLifecycle()
+    val popularTv by tmdbViewModel.popularTv.collectAsStateWithLifecycle()
 
-    val filteredItems = allItems.filter { item ->
-        val matchesQuery = query.isBlank() ||
-            item.title.contains(query.trim(), ignoreCase = true)
+    LaunchedEffect(query) {
+        tmdbViewModel.search(query)
+    }
 
-        val matchesCategory =
-            category == "All" || item.type == category
-
-        matchesQuery && matchesCategory
+    val displayItems = if (query.isNotBlank()) {
+        tmdbResults.filter { category == "All" || it.mediaType == category }
+    } else {
+        (popularMovies + popularTv).filter { category == "All" || it.mediaType == category }
     }
 
     val keyboardRows = listOf(
@@ -184,34 +185,9 @@ fun SearchScreen(
                             TvChoice(
                                 option,
                                 category == option,
-                                modifier = Modifier.focusProperties { down = addFilterFocus },
+                                modifier = Modifier.focusProperties { down = firstPoster },
                                 focusRequester = if (index == 0) firstCategory else null,
                             ) { category = option }
-                        }
-                    }
-                    Spacer(Modifier.height(5.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    ) {
-                        Text("More Filters", color = RexomiColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        TvActionButton(
-                            "Add Filter",
-                            compact = true,
-                            focusRequester = addFilterFocus,
-                            modifier = Modifier.focusProperties { up = firstCategory; down = firstGenre },
-                        ) { onNavigate(ScreenRoutes.Filters) }
-                    }
-                    Spacer(Modifier.height(5.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Genre", "Year", "Rating").forEachIndexed { index, label ->
-                            TvChoice(
-                                label,
-                                false,
-                                modifier = Modifier.focusProperties { down = firstPoster },
-                                focusRequester = if (index == 0) firstGenre else null,
-                            ) { onNavigate(ScreenRoutes.Filters) }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -226,14 +202,14 @@ fun SearchScreen(
                     Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
-                        text = "${filteredItems.size} results",
+                        text = "${displayItems.size} results",
                         color = RexomiColors.Primary,
                         fontSize = 14.sp
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    if (filteredItems.isEmpty()) {
+                    if (displayItems.isEmpty()) {
 
                         Text(
                             text = "No results found for \"$query\"",
@@ -254,16 +230,16 @@ fun SearchScreen(
                             modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            items(filteredItems) { item ->
+                            items(displayItems) { item ->
 
-                                TvPosterCard(item.title, posterHeight = 126.dp, focusRequester = if (item == filteredItems.firstOrNull()) firstPoster else null) {
-                                    onNavigate(
-                                        if (item.type == "Shows") {
-                                            ScreenRoutes.TVDetails
-                                        } else {
-                                            ScreenRoutes.MovieDetails
-                                        }
-                                    )
+                                TvPosterCard(
+                                    title = item.title,
+                                    posterUrl = item.posterUrl,
+                                    posterHeight = 126.dp,
+                                    focusRequester = if (item == displayItems.firstOrNull()) firstPoster else null
+                                ) {
+                                    val route = if (item.mediaType == "Shows") ScreenRoutes.TVDetails else ScreenRoutes.MovieDetails
+                                    onNavigate("$route?id=${item.id}")
                                 }
                             }
                         }

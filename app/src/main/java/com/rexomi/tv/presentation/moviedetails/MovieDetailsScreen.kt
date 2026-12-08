@@ -1,4 +1,3 @@
-
 package com.rexomi.tv.presentation.moviedetails
 
 import androidx.activity.compose.BackHandler
@@ -12,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,67 +20,139 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
 import com.rexomi.tv.components.controls.TvActionButton
 import com.rexomi.tv.components.controls.TvPage
 import com.rexomi.tv.components.controls.TvPosterCard
 import com.rexomi.tv.components.controls.TvSectionTitle
 import com.rexomi.tv.components.controls.TvTopBar
-import com.rexomi.tv.core.theme.RexomiColors
+import com.rexomi.tv.components.controls.SpotlightLoader
+import com.rexomi.tv.core.navigation.ScreenRoutes
 import com.rexomi.tv.core.profile.RexomiProfiles
+import com.rexomi.tv.core.theme.RexomiColors
+import com.rexomi.tv.data.model.MediaDetails
+import com.rexomi.tv.presentation.viewmodel.TmdbViewModel
 import kotlinx.coroutines.launch
 
 @Composable
-fun MovieDetailsScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
+fun MovieDetailsScreen(
+    movieId: String = "550",
+    onNavigate: (String) -> Unit = {},
+    onBack: () -> Unit = {}
+) {
     val playFocus = FocusRequester()
-    var inMyList by remember { mutableStateOf(RexomiProfiles.isSaved("Movie Title")) }
+    val tmdbViewModel: TmdbViewModel = viewModel()
     val appContext = LocalContext.current.applicationContext
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
+
+    var detailsState by remember { mutableStateOf<MediaDetails?>(null) }
+    var inMyList by remember { mutableStateOf(false) }
+    var detailsLoading by remember { mutableStateOf(true) }
+    var loadAttempt by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(movieId, loadAttempt) {
+        detailsLoading = true
+        val details = tmdbViewModel.getFullMovieDetails(movieId)
+        if (details != null) {
+            detailsState = details
+            inMyList = RexomiProfiles.isSaved(details.mediaItem.title)
+        } else {
+            inMyList = false
+        }
+        detailsLoading = false
+    }
+
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) { playFocus.requestFocus() }
+
+    val item = detailsState?.mediaItem
+    val title = item?.title.orEmpty()
+    val playbackContentId = "movie:${item?.id ?: movieId}"
+    val canContinue = RexomiProfiles.continueWatchingList().any { it.contentId == playbackContentId }
+    val genresStr = item?.genres?.joinToString("  •  ")?.uppercase().orEmpty()
+    val meta = listOf(genresStr, item?.rating?.let { "★ ${String.format("%.1f", it)}" }, item?.releaseYear, item?.durationOrMeta)
+        .filterNotNull().filter(String::isNotBlank).joinToString("  •  ")
+    val overview = item?.overview.orEmpty()
+
     TvPage {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             TvTopBar(onBack = onBack)
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(38.dp)) {
-                Box(Modifier.size(width = 252.dp, height = 335.dp).background(Brush.verticalGradient(listOf(Color(0xFF617663), Color(0xFF242B26), RexomiColors.Surface1)), RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
-                    Text("R", color = Color.White.copy(alpha = 0.18f), fontSize = 112.sp, fontWeight = FontWeight.Black)
-                }
-                Column(Modifier.weight(1f).padding(top = 12.dp)) {
-                    Text("FEATURED FILM", color = RexomiColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Movie Title", color = RexomiColors.Text, fontSize = 40.sp, fontWeight = FontWeight.Black)
-                    Spacer(Modifier.height(8.dp))
-                    Text("ACTION  •  SCI-FI     ★ 7.9  •  2026  •  2h 04m  •  PG-13", color = RexomiColors.Primary, fontSize = 15.sp)
+            if (item == null) {
+                if (detailsLoading) {
+                    SpotlightLoader(Modifier.fillMaxSize().height(190.dp), phase = 0.5f, message = "Loading movie details")
+                } else {
+                    Text("We couldn't load this movie from TMDB.", color = RexomiColors.Primary)
                     Spacer(Modifier.height(12.dp))
-                    Text("A lone explorer discovers a signal beyond the edge of known space, and the journey home becomes a choice that could change everything.", color = RexomiColors.Primary, fontSize = 17.sp, lineHeight = 25.sp)
-                    Spacer(Modifier.height(18.dp))
+                    TvActionButton("Retry", selected = true) { loadAttempt++ }
+                }
+            } else {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                Box(
+                    Modifier
+                        .size(width = 210.dp, height = 265.dp)
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFF617663), Color(0xFF242B26), RexomiColors.Surface1)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val poster = item?.posterUrl ?: item?.backdropUrl
+                    if (!poster.isNullOrEmpty()) {
+                        AsyncImage(
+                            model = poster,
+                            contentDescription = title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text("R", color = Color.White.copy(alpha = 0.18f), fontSize = 112.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+                Column(Modifier.weight(1f).padding(top = 6.dp)) {
+                    Text(
+                        detailsState?.tagline?.uppercase().orEmpty(),
+                        color = RexomiColors.Accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(title, color = RexomiColors.Text, fontSize = 38.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    Spacer(Modifier.height(8.dp))
+                    Text(meta, color = RexomiColors.Primary, fontSize = 14.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Text(overview, color = RexomiColors.Primary, fontSize = 16.sp, lineHeight = 22.sp, maxLines = 2)
+                    Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TvActionButton("▶  Play", selected = true, focusRequester = playFocus) { onNavigate("player") }
+                        TvActionButton(
+                            if (canContinue) "▶  Continue" else "▶  Play",
+                            selected = true,
+                            focusRequester = playFocus,
+                        ) {
+                            onNavigate(ScreenRoutes.player(playbackContentId, title))
+                        }
                         TvActionButton(if (inMyList) "✓  Added to My List" else "＋  My List") {
                             scope.launch {
-                                inMyList = RexomiProfiles.toggleSavedTitle(appContext, "Movie Title")
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    TvSectionTitle("Cast")
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        listOf("Actor One", "Actor Two", "Actor Three", "Actor Four", "Actor Five").forEach { actor ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(54.dp).background(RexomiColors.Surface2, RoundedCornerShape(50)))
-                                Text(actor, color = RexomiColors.Primary, fontSize = 12.sp)
+                                inMyList = RexomiProfiles.toggleSavedTitle(appContext, title, type = "Movies")
                             }
                         }
                     }
@@ -87,10 +160,16 @@ fun MovieDetailsScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {
             }
             TvSectionTitle("More Like This")
             Spacer(Modifier.height(10.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(listOf("Distant Signal", "Night Orbit", "The Passage", "New Horizon", "Deep Space", "Afterlight")) { title ->
-                    TvPosterCard(title) { }
+            val recs = detailsState?.recommendations.orEmpty()
+            if (recs.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(recs) { rec ->
+                        TvPosterCard(title = rec.title, posterUrl = rec.posterUrl) {
+                            onNavigate("${ScreenRoutes.MovieDetails}?id=${rec.id}")
+                        }
+                    }
                 }
+            } else Text("No TMDB recommendations available.", color = RexomiColors.Primary)
             }
         }
     }

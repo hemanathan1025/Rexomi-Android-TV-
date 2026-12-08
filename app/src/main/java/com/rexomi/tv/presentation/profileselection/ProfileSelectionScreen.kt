@@ -52,6 +52,7 @@ import com.rexomi.tv.components.controls.TvTopBar
 import com.rexomi.tv.core.profile.RexomiProfile
 import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.theme.RexomiColors
+import com.rexomi.tv.components.profile.ProfileAvatar
 import kotlinx.coroutines.launch
 
 @Composable
@@ -149,7 +150,15 @@ private fun ProfileCard(
                 .focusable(),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (isAdd) "+" else (avatarIndex + 1).toString(), color = RexomiColors.Text, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+            if (isAdd) {
+                Text("+", color = RexomiColors.Text, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+            } else {
+                ProfileAvatar(
+                    avatarIndex = avatarIndex,
+                    profileName = profile?.name.orEmpty(),
+                    modifier = Modifier.size(138.dp),
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
         Text(

@@ -1,5 +1,6 @@
 package com.rexomi.tv.presentation.mylist
 
+import android.net.Uri
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,9 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -75,7 +76,9 @@ fun MyListScreen(onNavigate: (String) -> Unit) {
                     selectedFirst = true,
                 ) { index ->
                     val title = visibleTitles[index]
-                    onNavigate(if (RexomiProfiles.savedType(title) == "Shows") ScreenRoutes.TVDetails else ScreenRoutes.MovieDetails)
+                    val isShow = RexomiProfiles.savedType(title) == "Shows"
+                    val encodedTitle = Uri.encode(title)
+                    onNavigate(if (isShow) "${ScreenRoutes.TVDetails}?id=$encodedTitle" else "${ScreenRoutes.MovieDetails}?id=$encodedTitle")
                 }
             }
         }

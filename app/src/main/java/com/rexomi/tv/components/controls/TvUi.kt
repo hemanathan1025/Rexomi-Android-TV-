@@ -29,11 +29,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import com.rexomi.tv.components.profile.ProfileAvatar
+import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.theme.RexomiColors
 
 @Composable
@@ -56,7 +60,12 @@ fun TvTopBar(title: String = "Rexomi", onBack: (() -> Unit)? = null) {
             if (onBack != null) TvActionButton("‹  Back", onClick = onBack, compact = true)
             Text(title, color = RexomiColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
-        Box(Modifier.size(28.dp).background(RexomiColors.Primary, CircleShape))
+        val profile = RexomiProfiles.activeProfile
+        ProfileAvatar(
+            avatarIndex = profile.avatarIndex,
+            profileName = profile.name,
+            modifier = Modifier.size(28.dp),
+        )
     }
 }
 
@@ -117,6 +126,7 @@ fun TvChoice(
 fun TvPosterCard(
     title: String,
     modifier: Modifier = Modifier,
+    posterUrl: String? = null,
     posterHeight: Dp = 174.dp,
     focusRequester: FocusRequester? = null,
     onClick: () -> Unit,
@@ -136,7 +146,16 @@ fun TvPosterCard(
                 .focusable(),
             contentAlignment = Alignment.Center,
         ) {
-            Text("R", color = Color.White.copy(alpha = 0.12f), fontSize = 54.sp, fontWeight = FontWeight.Black)
+            if (!posterUrl.isNullOrEmpty()) {
+                AsyncImage(
+                    model = posterUrl,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text("R", color = Color.White.copy(alpha = 0.12f), fontSize = 54.sp, fontWeight = FontWeight.Black)
+            }
         }
         Text(title, Modifier.padding(top = 7.dp), color = RexomiColors.Primary, fontSize = 13.sp, maxLines = 1)
     }

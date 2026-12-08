@@ -42,6 +42,7 @@ import com.rexomi.tv.components.controls.TvTopBar
 import com.rexomi.tv.core.profile.RexomiProfile
 import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.theme.RexomiColors
+import com.rexomi.tv.components.profile.ProfileAvatar
 import kotlinx.coroutines.launch
 
 @Composable
@@ -66,18 +67,11 @@ fun ProfileScreen(
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(44.dp)) {
                 Column(Modifier.weight(0.9f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                        Box(
-                            Modifier.size(102.dp)
-                                .background(RexomiProfiles.avatarColor(activeProfile.avatarIndex), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                (activeProfile.avatarIndex + 1).toString(),
-                                color = RexomiColors.Text,
-                                fontSize = 38.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                        ProfileAvatar(
+                            avatarIndex = activeProfile.avatarIndex,
+                            profileName = activeProfile.name,
+                            modifier = Modifier.size(102.dp),
+                        )
                         Column {
                             Text(activeProfile.name, color = RexomiColors.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
                             Text("Your Rexomi profile", color = RexomiColors.Primary, fontSize = 16.sp)
@@ -155,7 +149,11 @@ private fun ProfileSwitcherCard(
                 .focusable(),
             contentAlignment = Alignment.Center,
         ) {
-            Text((profile.avatarIndex + 1).toString(), color = RexomiColors.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            ProfileAvatar(
+                avatarIndex = profile.avatarIndex,
+                profileName = profile.name,
+                modifier = Modifier.size(112.dp),
+            )
         }
         Text(
             profile.name,

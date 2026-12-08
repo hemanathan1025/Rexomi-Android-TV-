@@ -47,6 +47,7 @@ import androidx.tv.material3.Text
 import com.rexomi.tv.components.controls.TvActionButton
 import com.rexomi.tv.components.controls.TvPage
 import com.rexomi.tv.components.controls.TvTopBar
+import com.rexomi.tv.components.profile.ProfileAvatar
 import com.rexomi.tv.core.theme.RexomiColors
 import com.rexomi.tv.core.profile.RexomiProfiles
 import kotlinx.coroutines.launch
@@ -121,7 +122,7 @@ fun CreateProfileScreen(onComplete: () -> Unit = {}, onBack: () -> Unit = {}) {
                     Text(nameError!!, color = RexomiColors.Error, fontSize = 14.sp)
                 }
                 Spacer(Modifier.height(24.dp))
-                Text("Choose an avatar", color = RexomiColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("Choose an avatar · Avatar ${avatar + 1} (${RexomiProfiles.avatarName(avatar)})", color = RexomiColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.onFocusChanged { avatarRowFocused = it.hasFocus },
@@ -147,7 +148,11 @@ fun CreateProfileScreen(onComplete: () -> Unit = {}, onBack: () -> Unit = {}) {
                                 .focusable(),
                             contentAlignment = androidx.compose.ui.Alignment.Center,
                         ) {
-                            Text("${index + 1}", color = RexomiColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            ProfileAvatar(
+                                avatarIndex = index,
+                                profileName = name.ifBlank { RexomiProfiles.avatarName(index) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
                     }
                 }
