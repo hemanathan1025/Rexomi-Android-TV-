@@ -53,9 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.tv.material3.Text
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import androidx.compose.runtime.key
@@ -81,7 +78,6 @@ private val tabs = listOf(
 internal fun BrowseFrame(
     selectedTab: String,
     onNavigate: (String) -> Unit,
-    highlightedTab: String = selectedTab,
     focusSelectedTab: Boolean = true,
     compactHeader: Boolean = false,
     contentEntryFocusRequester: FocusRequester? = null,
@@ -93,7 +89,6 @@ internal fun BrowseFrame(
     }
     val selectedRequester = focusRequesters[selectedTab]
     val useCompactHeader = compactHeader && LocalConfiguration.current.screenWidthDp < 700
-    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(selectedTab, focusSelectedTab) {
         if (focusSelectedTab) selectedRequester?.requestFocus()
     }
@@ -121,7 +116,10 @@ internal fun BrowseFrame(
                             right = focusRequesters.getValue("Profile")
                             if (contentEntryFocusRequester != null) down = contentEntryFocusRequester
                         }
-                        .onFocusChanged { profileFocused = it.isFocused }
+                        .onFocusChanged {
+                            profileFocused = it.isFocused
+                            if (it.isFocused) onNavigate(ScreenRoutes.Profile)
+                        }
                         .clip(RoundedCornerShape(24.dp))
                         .background(if (profileFocused) RexomiColors.Accent else RexomiColors.Surface1)
                         .then(if (profileFocused) Modifier.border(2.dp, RexomiColors.FocusRing, RoundedCornerShape(24.dp)) else Modifier)
@@ -150,7 +148,7 @@ internal fun BrowseFrame(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 tabs.forEachIndexed { index, (label, route) ->
-                    val active = label == highlightedTab
+                    val active = label == selectedTab
                     var focused by remember { mutableStateOf(false) }
                     val shape = RoundedCornerShape(22.dp)
                     Box(
@@ -163,7 +161,10 @@ internal fun BrowseFrame(
                                     ?: if (label == selectedTab) contentEntryFocusRequester else null
                                 if (entryFocus != null) down = entryFocus
                             }
-                            .onFocusChanged { focused = it.isFocused }
+                            .onFocusChanged {
+                                focused = it.isFocused
+                                if (it.isFocused && !active) onNavigate(route)
+                            }
                             .clip(shape)
                             .background(if (active || focused) RexomiColors.Accent else Color.Transparent)
                             .then(if (focused) Modifier.border(2.dp, RexomiColors.FocusRing, shape) else Modifier)
@@ -177,9 +178,8 @@ internal fun BrowseFrame(
                                 }
                                 if (destinationIndex !in tabs.indices) return@onKeyEvent false
 
-                                val (destinationLabel, destinationRoute) = tabs[destinationIndex]
+                                val destinationLabel = tabs[destinationIndex].first
                                 focusRequesters.getValue(destinationLabel).requestFocus()
-                                onNavigate(destinationRoute)
                                 true
                             }
                             .focusable()
@@ -213,7 +213,7 @@ internal fun BrowseFrame(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 tabs.forEachIndexed { index, (label, route) ->
-                    val active = label == highlightedTab
+                    val active = label == selectedTab
                     var focused by remember { mutableStateOf(false) }
                     val shape = RoundedCornerShape(22.dp)
                     Box(
@@ -226,7 +226,10 @@ internal fun BrowseFrame(
                                     ?: if (label == selectedTab) contentEntryFocusRequester else null
                                 if (entryFocus != null) down = entryFocus
                             }
-                            .onFocusChanged { focused = it.isFocused }
+                            .onFocusChanged {
+                                focused = it.isFocused
+                                if (it.isFocused && !active) onNavigate(route)
+                            }
                             .clip(shape)
                             .background(if (active || focused) RexomiColors.Accent else Color.Transparent)
                             .then(if (focused) Modifier.border(2.dp, RexomiColors.FocusRing, shape) else Modifier)
@@ -240,9 +243,8 @@ internal fun BrowseFrame(
                                 }
                                 if (destinationIndex !in tabs.indices) return@onKeyEvent false
 
-                                val (destinationLabel, destinationRoute) = tabs[destinationIndex]
+                                val destinationLabel = tabs[destinationIndex].first
                                 focusRequesters.getValue(destinationLabel).requestFocus()
-                                onNavigate(destinationRoute)
                                 true
                             }
                             .focusable()
@@ -267,7 +269,10 @@ internal fun BrowseFrame(
                         right = focusRequesters.getValue("Profile")
                         if (contentEntryFocusRequester != null) down = contentEntryFocusRequester
                     }
-                    .onFocusChanged { profileFocused = it.isFocused }
+                    .onFocusChanged {
+                        profileFocused = it.isFocused
+                        if (it.isFocused) onNavigate(ScreenRoutes.Profile)
+                    }
                     .clip(RoundedCornerShape(24.dp))
                     .background(if (profileFocused) RexomiColors.Accent else RexomiColors.Surface1)
                     .then(if (profileFocused) Modifier.border(2.dp, RexomiColors.FocusRing, RoundedCornerShape(24.dp)) else Modifier)
@@ -292,7 +297,16 @@ internal fun BrowseFrame(
             }
         }
         Spacer(Modifier.height(24.dp))
-        content(focusRequesters[highlightedTab])
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .focusProperties {
+                    if (selectedRequester != null) up = selectedRequester
+                },
+        ) {
+            content(selectedRequester)
+        }
     }
 }
 
@@ -334,7 +348,14 @@ internal fun PosterRail(
                 }
             } else {
               val totalCount = mediaItems?.size ?: itemTitles?.size ?: count
-              items(totalCount) { index ->
+              items(
+                count = totalCount,
+                key = { index ->
+                    mediaItems?.getOrNull(index)?.let { "${it.mediaType}:${it.id}" }
+                        ?: itemTitles?.getOrNull(index)?.let { "title:$it" }
+                        ?: "poster:$index"
+                },
+              ) { index ->
                 val cardTitle = mediaItems?.getOrNull(index)?.title
                     ?: itemTitles?.getOrNull(index).orEmpty()
                 val cardPosterUrl = mediaItems?.getOrNull(index)?.posterUrl

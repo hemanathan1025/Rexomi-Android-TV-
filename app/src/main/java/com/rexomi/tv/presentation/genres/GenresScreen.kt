@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Text
 import com.rexomi.tv.core.navigation.ScreenRoutes
+import com.rexomi.tv.core.navigation.ScreenErrorHandler
 import com.rexomi.tv.core.theme.RexomiColors
 import com.rexomi.tv.presentation.browse.BrowseFrame
 import com.rexomi.tv.presentation.browse.GenreTile
@@ -30,12 +31,22 @@ import com.rexomi.tv.presentation.browse.PosterRail
 import com.rexomi.tv.presentation.viewmodel.TmdbViewModel
 
 @Composable
-fun GenresScreen(onNavigate: (String) -> Unit) {
+fun GenresScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = { _, _, _ -> }) {
     val tmdbViewModel: TmdbViewModel = viewModel()
     val genres by tmdbViewModel.genres.collectAsStateWithLifecycle()
     val genreMovies by tmdbViewModel.genreMovies.collectAsStateWithLifecycle()
+    val operationError by tmdbViewModel.operationError.collectAsStateWithLifecycle()
 
     var selectedGenreId by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(operationError?.message) {
+        operationError?.let { error ->
+            onError(error.message, error.isNetworkError) {
+                if (selectedGenreId == 0) tmdbViewModel.loadGenres()
+                else tmdbViewModel.loadMoviesForGenre(selectedGenreId)
+            }
+        }
+    }
 
     LaunchedEffect(genres) {
         val firstId = genres.firstOrNull()?.first ?: return@LaunchedEffect

@@ -28,9 +28,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -54,17 +52,14 @@ import com.rexomi.tv.core.profile.ProfileAvatar
 import com.rexomi.tv.core.profile.RexomiProfile
 import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.theme.RexomiColors
-import kotlinx.coroutines.launch
 
 @Composable
 fun ProfileSelectionScreen(
-    onSelectProfile: (String) -> Unit = {},
+    onSelectProfile: (RexomiProfile) -> Unit = {},
     onAddProfile: () -> Unit = {},
     onBack: () -> Unit = {},
 ) {
     val firstProfile = remember { FocusRequester() }
-    val appContext = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) { firstProfile.requestFocus() }
@@ -93,10 +88,7 @@ fun ProfileSelectionScreen(
                             selected = profile == RexomiProfiles.activeProfile,
                             focusRequester = if (index == 0) firstProfile else null,
                         ) {
-                            scope.launch {
-                                RexomiProfiles.select(appContext, profile)
-                                onSelectProfile(profile.name)
-                            }
+                            onSelectProfile(profile)
                         }
                     }
                     item { ProfileCard(label = "Add profile", isAdd = true) { onAddProfile() } }

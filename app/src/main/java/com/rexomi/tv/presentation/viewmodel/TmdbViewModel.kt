@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.rexomi.tv.data.model.Episode
 import com.rexomi.tv.data.model.MediaDetails
 import com.rexomi.tv.data.model.MediaItem
+import com.rexomi.tv.data.remote.api.MissingTmdbCredentialException
 import com.rexomi.tv.data.repository.MovieRepositoryImpl
 import com.rexomi.tv.domain.repository.MovieRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -21,7 +23,7 @@ import retrofit2.HttpException
 sealed interface UiState<out T> {
     object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
-    data class Error(val message: String) : UiState<Nothing>
+    data class Error(val message: String, val isNetworkError: Boolean = false) : UiState<Nothing>
     object Empty : UiState<Nothing>
 }
 
@@ -56,8 +58,16 @@ class TmdbViewModel(
     private val _searchResults = MutableStateFlow<List<MediaItem>>(emptyList())
     val searchResults: StateFlow<List<MediaItem>> = _searchResults.asStateFlow()
 
+    private val _searchError = MutableStateFlow<UiState.Error?>(null)
+    val searchError: StateFlow<UiState.Error?> = _searchError.asStateFlow()
+
+    private val _operationError = MutableStateFlow<UiState.Error?>(null)
+    val operationError: StateFlow<UiState.Error?> = _operationError.asStateFlow()
+
     private val _isSearching = MutableStateFlow(false)
     val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
+    private var searchJob: Job? = null
+    private var searchRequestId = 0
 
     private val _genres = MutableStateFlow<List<Pair<Int, String>>>(emptyList())
     val genres: StateFlow<List<Pair<Int, String>>> = _genres.asStateFlow()
@@ -124,7 +134,10 @@ class TmdbViewModel(
             _homeState.value = when {
                 hasContent -> UiState.Success(homeData)
                 anyRequestSucceeded -> UiState.Empty
-                else -> UiState.Error(describeTmdbFailure(homeResults.mapNotNull { it.exceptionOrNull() }.firstOrNull()))
+                else -> {
+                    val error = homeResults.mapNotNull { it.exceptionOrNull() }.firstOrNull()
+                    UiState.Error(describeTmdbFailure(error), isNetworkFailure(error))
+                }
             }
 
             if (hasContent) {
@@ -149,69 +162,93 @@ class TmdbViewModel(
 
     fun loadTrendingMovies(timeWindow: String) {
         viewModelScope.launch {
-            repository.getTrendingMovies(timeWindow).onSuccess { _trendingMovies.value = it }
+            _operationError.value = null
+            repository.getTrendingMovies(timeWindow)
+                .onSuccess { _trendingMovies.value = it }
+                .onFailure { _operationError.value = uiError(it) }
         }
     }
 
     fun loadGenres() {
         viewModelScope.launch {
+            _operationError.value = null
             repository.getGenres().onSuccess { list ->
                 _genres.value = list
                 if (list.isNotEmpty()) {
                     loadMoviesForGenre(list.first().first)
                 }
-            }
+            }.onFailure { _operationError.value = uiError(it) }
         }
     }
 
     fun loadMoviesForGenre(genreId: Int) {
         viewModelScope.launch {
+            _operationError.value = null
             repository.getMoviesByGenre(genreId).onSuccess { list ->
                 _genreMovies.value = list
-            }
+            }.onFailure { _operationError.value = uiError(it) }
         }
     }
 
     fun search(query: String) {
+        searchJob?.cancel()
+        val requestId = ++searchRequestId
+        _searchError.value = null
         if (query.isBlank()) {
             _searchResults.value = emptyList()
             _isSearching.value = false
             return
         }
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
             _isSearching.value = true
-            repository.searchContent(query).onSuccess { list ->
-                _searchResults.value = list
-            }.onFailure {
-                _searchResults.value = emptyList()
+            val result = repository.searchContent(query)
+            if (requestId == searchRequestId) {
+                result.onSuccess { list ->
+                    _searchResults.value = list
+                }.onFailure { error ->
+                    _searchResults.value = emptyList()
+                    _searchError.value = UiState.Error(describeTmdbFailure(error), isNetworkFailure(error))
+                }
+                _isSearching.value = false
             }
-            _isSearching.value = false
         }
     }
 
     suspend fun getFullMovieDetails(id: String): MediaDetails? =
         repository.getFullMovieDetails(id).getOrNull()
 
+    suspend fun getFullMovieDetailsResult(id: String): Result<MediaDetails> =
+        repository.getFullMovieDetails(id)
+
     suspend fun getFullTvDetails(id: String, seasonNumber: Int = 1): MediaDetails? =
         repository.getFullTvDetails(id, seasonNumber).getOrNull()
+
+    suspend fun getFullTvDetailsResult(id: String, seasonNumber: Int = 1): Result<MediaDetails> =
+        repository.getFullTvDetails(id, seasonNumber)
 
     suspend fun getTvSeasonEpisodes(seriesId: String, seasonNumber: Int): List<Episode> =
         repository.getTvSeasonEpisodes(seriesId, seasonNumber).getOrDefault(emptyList())
 
-    private fun describeTmdbFailure(error: Throwable?): String {
+    suspend fun resolveSavedMediaItem(title: String, mediaType: String): MediaItem? {
+        val matches = repository.searchContent(title).getOrNull().orEmpty()
+            .filter { it.mediaType == mediaType }
+        return matches.firstOrNull { it.title.equals(title, ignoreCase = true) }
+            ?: matches.firstOrNull()
+    }
+
+    fun describeTmdbFailure(error: Throwable?): String {
         var cause = error
         while (cause != null) {
             val current = cause
             when (current) {
+                is MissingTmdbCredentialException -> return current.message
+                    ?: "TMDB credential is missing. Add TMDB_READ_ACCESS_TOKEN or TMDB_API_KEY to local.properties and rebuild the app."
                 is UnknownHostException -> return "Can't resolve api.themoviedb.org. Check the emulator's internet or DNS settings."
                 is SocketTimeoutException -> return "TMDB took too long to respond. Check the emulator's connection and retry."
                 is HttpException -> return when (current.code()) {
                     401, 403 -> "TMDB rejected the configured API credential (HTTP ${current.code()})."
                     429 -> "TMDB rate limit reached. Wait briefly, then retry."
                     else -> "TMDB returned HTTP ${current.code()}. Retry in a moment."
-                }
-                is IllegalStateException -> if (current.message?.contains("credential is not configured") == true) {
-                    return "TMDB credential is missing from local.properties. Add it and rebuild the app."
                 }
             }
             cause = current.cause
@@ -222,4 +259,17 @@ class TmdbViewModel(
             "TMDB couldn't load Home content. Retry, and check Android Studio Logcat if it continues."
         }
     }
+
+    fun isNetworkFailure(error: Throwable?): Boolean {
+        var cause = error
+        while (cause != null) {
+            if (cause is MissingTmdbCredentialException) return false
+            if (cause is UnknownHostException || cause is SocketTimeoutException || cause is IOException) return true
+            cause = cause.cause
+        }
+        return false
+    }
+
+    fun uiError(error: Throwable?): UiState.Error =
+        UiState.Error(describeTmdbFailure(error), isNetworkFailure(error))
 }

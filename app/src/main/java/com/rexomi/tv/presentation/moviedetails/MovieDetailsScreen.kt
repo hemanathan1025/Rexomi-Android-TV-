@@ -45,6 +45,7 @@ import com.rexomi.tv.components.controls.TvSectionTitle
 import com.rexomi.tv.components.controls.TvTopBar
 import com.rexomi.tv.components.controls.SpotlightLoader
 import com.rexomi.tv.core.navigation.ScreenRoutes
+import com.rexomi.tv.core.navigation.ScreenErrorHandler
 import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.theme.RexomiColors
 import com.rexomi.tv.data.model.MediaDetails
@@ -55,7 +56,8 @@ import kotlinx.coroutines.launch
 fun MovieDetailsScreen(
     movieId: String = "550",
     onNavigate: (String) -> Unit = {},
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    onError: ScreenErrorHandler = { _, _, _ -> },
 ) {
     val playFocus = FocusRequester()
     val tmdbViewModel: TmdbViewModel = viewModel()
@@ -69,12 +71,20 @@ fun MovieDetailsScreen(
 
     LaunchedEffect(movieId, loadAttempt) {
         detailsLoading = true
-        val details = tmdbViewModel.getFullMovieDetails(movieId)
+        val result = tmdbViewModel.getFullMovieDetailsResult(movieId)
+        val details = result.getOrNull()
         if (details != null) {
             detailsState = details
             inMyList = RexomiProfiles.isSaved(details.mediaItem.title)
         } else {
             inMyList = false
+            val failure = result.exceptionOrNull()
+            if (failure != null) {
+                onError(
+                    tmdbViewModel.describeTmdbFailure(failure),
+                    tmdbViewModel.isNetworkFailure(failure),
+                ) { loadAttempt++ }
+            }
         }
         detailsLoading = false
     }
@@ -152,7 +162,12 @@ fun MovieDetailsScreen(
                         }
                         TvActionButton(if (inMyList) "✓  Added to My List" else "＋  My List") {
                             scope.launch {
-                                inMyList = RexomiProfiles.toggleSavedTitle(appContext, title, type = "Movies")
+                                inMyList = RexomiProfiles.toggleSavedTitle(
+                                    appContext,
+                                    title,
+                                    type = "Movies",
+                                    mediaItem = item,
+                                )
                             }
                         }
                     }

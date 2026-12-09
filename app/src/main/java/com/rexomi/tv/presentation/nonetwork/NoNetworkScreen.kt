@@ -12,9 +12,13 @@ import androidx.compose.ui.platform.LocalContext
 import com.rexomi.tv.presentation.error.FailureStateScreen
 
 @Composable
-fun NoNetworkScreen(onConnected: () -> Unit = {}, onBack: () -> Unit = {}) {
+fun NoNetworkScreen(
+    initialMessage: String = "Check your network and try again.",
+    onConnected: () -> Unit = {},
+    onBack: () -> Unit = {},
+) {
     val context = LocalContext.current
-    var message by remember { mutableStateOf("Check your network and try again.") }
+    var message by remember(initialMessage) { mutableStateOf(initialMessage) }
 
     FailureStateScreen(
         title = "No connection",

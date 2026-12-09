@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.rexomi.tv.data.model.MediaItem
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,6 +48,7 @@ object RexomiProfiles {
     private val activeProfileKey = stringPreferencesKey("active_profile")
     private val savedListsKey = stringPreferencesKey("profile_saved_lists")
     private val savedTypesKey = stringPreferencesKey("profile_saved_types")
+    private val savedMediaItemsKey = stringPreferencesKey("profile_saved_media_items")
     private val playbackProgressKey = stringPreferencesKey("profile_playback_progress")
     private val mutex = Mutex()
     private var isLoaded = false
@@ -62,6 +64,7 @@ object RexomiProfiles {
         private set
     private var savedLists by mutableStateOf<Map<String, List<String>>>(emptyMap())
     private var savedTypes by mutableStateOf<Map<String, Map<String, String>>>(emptyMap())
+    private var savedMediaItems by mutableStateOf<Map<String, Map<String, MediaItem>>>(emptyMap())
     private var playbackProgressMap by mutableStateOf<Map<String, Map<String, PlaybackProgress>>>(emptyMap())
 
     suspend fun load(context: Context) = mutex.withLock {
@@ -80,6 +83,7 @@ object RexomiProfiles {
             } ?: restoredProfiles.first()
             savedLists = decodeSavedLists(preferences[savedListsKey].orEmpty())
             savedTypes = decodeSavedTypes(preferences[savedTypesKey].orEmpty())
+            savedMediaItems = decodeSavedMediaItems(preferences[savedMediaItemsKey].orEmpty())
             playbackProgressMap = decodePlaybackProgress(preferences[playbackProgressKey].orEmpty())
             isLoaded = true
         }
@@ -122,16 +126,28 @@ object RexomiProfiles {
             savedTypes = savedTypes.toMutableMap().apply {
                 remove(original.name)?.let { put(cleanName, it) }
             }
+            savedMediaItems = savedMediaItems.toMutableMap().apply {
+                remove(original.name)?.let { put(cleanName, it) }
+            }
         }
         if (activeProfile == original) activeProfile = updated
         persist(context)
         updated
     }
 
-    suspend fun select(context: Context, profile: RexomiProfile) = mutex.withLock {
-        if (profile in profiles) {
-            activeProfile = profile
-            persist(context)
+    suspend fun select(context: Context, profile: RexomiProfile): Boolean = mutex.withLock {
+        if (profile !in profiles) return@withLock false
+
+        val previousProfile = activeProfile
+        activeProfile = profile
+        try {
+            context.applicationContext.rexomiProfileDataStore.edit { preferences ->
+                preferences[activeProfileKey] = profile.name
+            }
+            true
+        } catch (_: IOException) {
+            activeProfile = previousProfile
+            false
         }
     }
 
@@ -141,18 +157,56 @@ object RexomiProfiles {
     fun savedType(title: String, profileName: String = activeProfile.name): String =
         savedTypes[profileName]?.get(title) ?: "Movies"
 
+    fun savedMediaItem(title: String, profileName: String = activeProfile.name): MediaItem? =
+        savedMediaItems[profileName]?.get(title)
+
+    fun savedItemsForDisplay(profileName: String = activeProfile.name): List<MediaItem> =
+        savedTitles(profileName).map { title ->
+            savedMediaItem(title, profileName) ?: MediaItem(
+                id = title,
+                title = title,
+                overview = "",
+                posterUrl = null,
+                backdropUrl = null,
+                rating = 0.0,
+                releaseYear = "",
+                mediaType = savedType(title, profileName),
+            )
+        }
+
     fun isSaved(title: String, profileName: String = activeProfile.name): Boolean =
         title in savedTitles(profileName)
 
-    suspend fun toggleSavedTitle(context: Context, title: String, profileName: String = activeProfile.name, type: String = "Movies"): Boolean = mutex.withLock {
+    suspend fun toggleSavedTitle(
+        context: Context,
+        title: String,
+        profileName: String = activeProfile.name,
+        type: String = "Movies",
+        mediaItem: MediaItem? = null,
+    ): Boolean = mutex.withLock {
         val current = savedTitles(profileName)
         val updated = if (title in current) current - title else current + title
         val updatedTypes = savedTypes[profileName].orEmpty().toMutableMap()
         if (title in updated) updatedTypes[title] = type else updatedTypes.remove(title)
+        val updatedMediaItems = savedMediaItems[profileName].orEmpty().toMutableMap()
+        if (title in updated) {
+            mediaItem?.let { updatedMediaItems[title] = it }
+        } else {
+            updatedMediaItems.remove(title)
+        }
         savedLists = savedLists + (profileName to updated)
         savedTypes = savedTypes + (profileName to updatedTypes)
+        savedMediaItems = savedMediaItems + (profileName to updatedMediaItems)
         persist(context)
         title in updated
+    }
+
+    suspend fun cacheSavedMediaItem(context: Context, profileName: String, item: MediaItem) = mutex.withLock {
+        if (item.title !in savedTitles(profileName)) return@withLock
+        savedMediaItems = savedMediaItems + (
+            profileName to savedMediaItems[profileName].orEmpty() + (item.title to item)
+        )
+        persist(context)
     }
 
     suspend fun savePlaybackProgress(
@@ -220,6 +274,25 @@ object RexomiProfiles {
                     })
                 }
             }.toString()
+            preferences[savedMediaItemsKey] = JSONObject().apply {
+                savedMediaItems.forEach { (profileName, items) ->
+                    put(profileName, JSONObject().apply {
+                        items.forEach { (title, item) ->
+                            put(title, JSONObject()
+                                .put("id", item.id)
+                                .put("title", item.title)
+                                .put("overview", item.overview)
+                                .put("posterUrl", item.posterUrl)
+                                .put("backdropUrl", item.backdropUrl)
+                                .put("rating", item.rating)
+                                .put("releaseYear", item.releaseYear)
+                                .put("mediaType", item.mediaType)
+                                .put("durationOrMeta", item.durationOrMeta)
+                                .put("genres", JSONArray(item.genres)))
+                        }
+                    })
+                }
+            }.toString()
             preferences[playbackProgressKey] = JSONObject().apply {
                 playbackProgressMap.forEach { (profileName, map) ->
                     put(profileName, JSONObject().apply {
@@ -270,6 +343,40 @@ object RexomiProfiles {
                         val title = titles.next().trim()
                         val type = types.optString(title)
                         if (title.isNotEmpty() && type in listOf("Movies", "Shows")) put(title, type)
+                    }
+                })
+            }
+        }
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
+    private fun decodeSavedMediaItems(json: String): Map<String, Map<String, MediaItem>> = try {
+        val root = JSONObject(json)
+        buildMap {
+            val profileNames = root.keys()
+            while (profileNames.hasNext()) {
+                val profileName = profileNames.next()
+                val items = root.optJSONObject(profileName) ?: continue
+                put(profileName, buildMap {
+                    val titles = items.keys()
+                    while (titles.hasNext()) {
+                        val title = titles.next()
+                        val item = items.optJSONObject(title) ?: continue
+                        put(title, MediaItem(
+                            id = item.optString("id", title),
+                            title = item.optString("title", title),
+                            overview = item.optString("overview"),
+                            posterUrl = item.optString("posterUrl").takeIf(String::isNotBlank),
+                            backdropUrl = item.optString("backdropUrl").takeIf(String::isNotBlank),
+                            rating = item.optDouble("rating", 0.0),
+                            releaseYear = item.optString("releaseYear"),
+                            mediaType = item.optString("mediaType", "Movies"),
+                            durationOrMeta = item.optString("durationOrMeta"),
+                            genres = item.optJSONArray("genres")?.let { array ->
+                                buildList { for (index in 0 until array.length()) add(array.optString(index)) }
+                            }.orEmpty(),
+                        ))
                     }
                 })
             }

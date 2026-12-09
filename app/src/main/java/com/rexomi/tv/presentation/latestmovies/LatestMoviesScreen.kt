@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,11 +19,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Text
 import com.rexomi.tv.core.navigation.ScreenRoutes
+import com.rexomi.tv.core.navigation.ScreenErrorHandler
 import com.rexomi.tv.core.theme.RexomiColors
 import com.rexomi.tv.data.model.MediaItem
 import com.rexomi.tv.presentation.browse.BrowseFrame
@@ -36,16 +39,32 @@ import com.rexomi.tv.presentation.viewmodel.TmdbViewModel
 import com.rexomi.tv.presentation.viewmodel.UiState
 
 @Composable
-fun LatestMoviesScreen(onNavigate: (String) -> Unit) {
+fun LatestMoviesScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = { _, _, _ -> }) {
     val tmdbViewModel: TmdbViewModel = viewModel()
     val homeState by tmdbViewModel.homeState.collectAsStateWithLifecycle()
     val trendingMovies by tmdbViewModel.trendingMovies.collectAsStateWithLifecycle()
     val popularMovies by tmdbViewModel.popularMovies.collectAsStateWithLifecycle()
     val homeData = (homeState as? UiState.Success<HomeData>)?.data
+    val homeError = homeState as? UiState.Error
+    val operationError by tmdbViewModel.operationError.collectAsStateWithLifecycle()
+    LaunchedEffect(homeError?.message) {
+        homeError?.let { error ->
+            onError(error.message, error.isNetworkError) { tmdbViewModel.loadHomeData() }
+        }
+    }
+    LaunchedEffect(operationError?.message) {
+        operationError?.let { error ->
+            onError(error.message, error.isNetworkError) {
+                tmdbViewModel.loadHomeData()
+                tmdbViewModel.loadGenres()
+            }
+        }
+    }
     var filters by rememberSaveable(stateSaver = ContentFiltersSaver) {
         mutableStateOf(ContentFilters(type = "Movies"))
     }
     val firstMovie = remember { FocusRequester() }
+    val filterFocus = remember { FocusRequester() }
     val groups = linkedMapOf(
         "Featured" to listOfNotNull(homeData?.featuredMovie),
         "Top Rated" to homeData?.topRatedMovies.orEmpty(),
@@ -70,7 +89,7 @@ fun LatestMoviesScreen(onNavigate: (String) -> Unit) {
         selectedTab = "Movies",
         onNavigate = onNavigate,
         compactHeader = true,
-        contentEntryFocusRequester = firstMovie,
+        contentEntryFocusRequester = filterFocus,
     ) { headerFocusRequester ->
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -89,6 +108,10 @@ fun LatestMoviesScreen(onNavigate: (String) -> Unit) {
                     showType = false,
                     clearFilters = ContentFilters(type = "Movies"),
                     onApply = { filters = it.copy(type = "Movies") },
+                    focusRequester = filterFocus,
+                    modifier = Modifier.focusProperties {
+                        up = headerFocusRequester ?: FocusRequester.Cancel
+                    },
                 )
             }
             Text("${filteredMovies.size} movies", color = RexomiColors.Primary)
@@ -102,7 +125,6 @@ fun LatestMoviesScreen(onNavigate: (String) -> Unit) {
                     posterHeight = 112.dp,
                     selectedFirst = true,
                     firstItemFocusRequester = firstMovie,
-                    firstItemUpFocusRequester = headerFocusRequester,
                 ) { index ->
                     filteredMovies.getOrNull(index)?.let { item ->
                         onNavigate("${ScreenRoutes.MovieDetails}?id=${item.id}")

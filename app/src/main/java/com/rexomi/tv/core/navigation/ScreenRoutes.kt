@@ -27,3 +27,5 @@ object ScreenRoutes {
     fun player(contentId: String, title: String): String =
         "$Player?contentId=${Uri.encode(contentId)}&title=${Uri.encode(title)}"
 }
+
+typealias ScreenErrorHandler = (message: String, isNetworkError: Boolean, retry: () -> Unit) -> Unit

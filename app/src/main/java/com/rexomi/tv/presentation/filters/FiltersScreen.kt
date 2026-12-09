@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,7 @@ import com.rexomi.tv.components.controls.TvChoice
 import com.rexomi.tv.components.controls.TvPage
 import com.rexomi.tv.components.controls.TvTopBar
 import com.rexomi.tv.core.navigation.ScreenRoutes
+import com.rexomi.tv.core.navigation.ScreenErrorHandler
 import com.rexomi.tv.core.theme.RexomiColors
 import com.rexomi.tv.data.model.MediaItem
 import com.rexomi.tv.presentation.viewmodel.TmdbViewModel
@@ -93,8 +95,20 @@ fun ContentFilterButton(
 ) {
     var isOpen by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf(filters) }
+    var wasOpen by remember { mutableStateOf(false) }
+    val triggerFocus = focusRequester ?: remember { FocusRequester() }
+    val firstChoiceFocus = remember { FocusRequester() }
 
-    TvActionButton("Filter", modifier = modifier, focusRequester = focusRequester, compact = true) {
+    LaunchedEffect(isOpen) {
+        if (isOpen) {
+            firstChoiceFocus.requestFocus()
+        } else if (wasOpen) {
+            triggerFocus.requestFocus()
+        }
+        wasOpen = isOpen
+    }
+
+    TvActionButton("Filter", modifier = modifier, focusRequester = triggerFocus, compact = true) {
         draft = filters
         isOpen = true
     }
@@ -112,11 +126,11 @@ fun ContentFilterButton(
             ) {
                 Text("Filters", color = RexomiColors.Text)
                 if (showType) {
-                    FilterChoiceRow("Type", listOf("All", "Movies", "Shows"), draft.type) {
+                    FilterChoiceRow("Type", listOf("All", "Movies", "Shows"), draft.type, firstChoiceFocus) {
                         draft = draft.copy(type = it)
                     }
                 }
-                FilterChoiceRow("Genre", listOf("Any") + genres, draft.genre) {
+                FilterChoiceRow("Genre", listOf("Any") + genres, draft.genre, if (!showType) firstChoiceFocus else null) {
                     draft = draft.copy(genre = it)
                 }
                 FilterChoiceRow("Category", listOf("All") + categories, draft.category) {
@@ -143,13 +157,28 @@ fun ContentFilterButton(
 }
 
 @Composable
-fun FiltersScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
+fun FiltersScreen(
+    onNavigate: (String) -> Unit = {},
+    onBack: () -> Unit = {},
+    onError: ScreenErrorHandler = { _, _, _ -> },
+) {
     val tmdbViewModel: TmdbViewModel = viewModel()
     var filters by remember { mutableStateOf(ContentFilters()) }
     val popularMovies by tmdbViewModel.popularMovies.collectAsStateWithLifecycle()
     val popularTv by tmdbViewModel.popularTv.collectAsStateWithLifecycle()
+    val homeState by tmdbViewModel.homeState.collectAsStateWithLifecycle()
+    val operationError by tmdbViewModel.operationError.collectAsStateWithLifecycle()
     val genres = (popularMovies + popularTv).flatMap { it.genres }.distinct()
     val categories = listOf("Popular")
+    LaunchedEffect(homeState, operationError?.message) {
+        val error = operationError ?: (homeState as? com.rexomi.tv.presentation.viewmodel.UiState.Error)
+        error?.let {
+            onError(it.message, it.isNetworkError) {
+                tmdbViewModel.loadHomeData()
+                tmdbViewModel.loadGenres()
+            }
+        }
+    }
     BackHandler(onBack = onBack)
     TvPage {
         Column(Modifier.fillMaxSize()) {
@@ -169,7 +198,13 @@ fun FiltersScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
 }
 
 @Composable
-private fun FilterChoiceRow(label: String, values: List<String>, selected: String, onSelect: (String) -> Unit) {
+private fun FilterChoiceRow(
+    label: String,
+    values: List<String>,
+    selected: String,
+    firstFocusRequester: FocusRequester? = null,
+    onSelect: (String) -> Unit,
+) {
     Column {
         Text(label, color = RexomiColors.Primary)
         Spacer(Modifier.height(6.dp))
@@ -177,8 +212,13 @@ private fun FilterChoiceRow(label: String, values: List<String>, selected: Strin
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            values.distinct().forEach { value ->
-                TvChoice(value, selected == value, onClick = { onSelect(value) })
+            values.distinct().forEachIndexed { index, value ->
+                TvChoice(
+                    value,
+                    selected == value,
+                    focusRequester = if (index == 0) firstFocusRequester else null,
+                    onClick = { onSelect(value) },
+                )
             }
         }
     }

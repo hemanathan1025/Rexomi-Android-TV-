@@ -6,7 +6,12 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+class MissingTmdbCredentialException : IOException(
+    "TMDB credential is not configured. Add TMDB_READ_ACCESS_TOKEN or TMDB_API_KEY to local.properties and rebuild the app."
+)
 
 object TmdbClient {
     private const val TAG = "TmdbClient"
@@ -17,10 +22,11 @@ object TmdbClient {
             val original = chain.request()
             val originalUrl = original.url
             val credential = BuildConfig.TMDB_CREDENTIAL.trim()
-            check(credential.isNotEmpty()) { "TMDB credential is not configured in local.properties" }
+            if (credential.isEmpty()) throw MissingTmdbCredentialException()
             val requestBuilder = original.newBuilder()
             if (BuildConfig.TMDB_USES_BEARER_TOKEN) {
-                requestBuilder.header("Authorization", "Bearer $credential")
+                val token = credential.replace(Regex("(?i)^Bearer\\s+"), "")
+                requestBuilder.header("Authorization", "Bearer $token")
             } else {
                 requestBuilder.url(originalUrl.newBuilder().setQueryParameter("api_key", credential).build())
             }

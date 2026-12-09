@@ -38,6 +38,7 @@ import com.rexomi.tv.components.controls.TvChoice
 import com.rexomi.tv.components.controls.TvPosterCard
 import com.rexomi.tv.components.controls.TvSectionTitle
 import com.rexomi.tv.core.navigation.ScreenRoutes
+import com.rexomi.tv.core.navigation.ScreenErrorHandler
 import com.rexomi.tv.core.theme.RexomiColors
 import com.rexomi.tv.data.model.MediaItem
 import com.rexomi.tv.presentation.browse.BrowseFrame
@@ -56,13 +57,19 @@ private val keyboardRows = listOf(
 )
 
 @Composable
-fun SearchScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
+fun SearchScreen(
+    onNavigate: (String) -> Unit = {},
+    onBack: () -> Unit = {},
+    onError: ScreenErrorHandler = { _, _, _ -> },
+) {
     val tmdbViewModel: TmdbViewModel = viewModel()
     var query by rememberSaveable { mutableStateOf("") }
     var filters by rememberSaveable(stateSaver = ContentFiltersSaver) {
         mutableStateOf(ContentFilters())
     }
     val searchResults by tmdbViewModel.searchResults.collectAsStateWithLifecycle()
+    val searchError by tmdbViewModel.searchError.collectAsStateWithLifecycle()
+    val homeState by tmdbViewModel.homeState.collectAsStateWithLifecycle()
     val popularMovies by tmdbViewModel.popularMovies.collectAsStateWithLifecycle()
     val popularTv by tmdbViewModel.popularTv.collectAsStateWithLifecycle()
     val allItems = remember(query, searchResults, popularMovies, popularTv) {
@@ -77,10 +84,22 @@ fun SearchScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
     val firstKey = remember { FocusRequester() }
     val filterFocus = remember { FocusRequester() }
     val firstPoster = remember { FocusRequester() }
+    val clearSearchFocus = remember { FocusRequester() }
 
     LaunchedEffect(query) { tmdbViewModel.search(query) }
+    LaunchedEffect(searchError) {
+        searchError?.let { error ->
+            onError(error.message, error.isNetworkError) { tmdbViewModel.search(query) }
+        }
+    }
+    LaunchedEffect(homeState) {
+        val error = homeState as? com.rexomi.tv.presentation.viewmodel.UiState.Error
+        error?.let {
+            onError(it.message, it.isNetworkError) { tmdbViewModel.loadHomeData() }
+        }
+    }
     BackHandler(onBack = onBack)
-    BrowseFrame(selectedTab = "Search", onNavigate = onNavigate, compactHeader = true, contentEntryFocusRequester = firstKey) {
+    BrowseFrame(selectedTab = "Search", onNavigate = onNavigate, compactHeader = true, contentEntryFocusRequester = firstKey) { headerFocusRequester ->
         Column(Modifier.fillMaxSize()) {
             Text("Search", color = RexomiColors.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(16.dp))
@@ -93,6 +112,7 @@ fun SearchScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
                     onQueryChanged = { query = it },
                     firstKey = firstKey,
                     filterFocus = filterFocus,
+                    headerFocus = headerFocusRequester,
                     modifier = Modifier.weight(1.1f).fillMaxHeight(),
                 )
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -107,7 +127,10 @@ fun SearchScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
                             clearFilters = ContentFilters(),
                             onApply = { filters = it },
                             focusRequester = filterFocus,
-                            modifier = Modifier.focusProperties { down = firstPoster },
+                            modifier = Modifier.focusProperties {
+                                up = headerFocusRequester ?: FocusRequester.Cancel
+                                down = if (filteredItems.isEmpty()) clearSearchFocus else firstPoster
+                            },
                         )
                     }
                     TvSectionTitle(if (query.isBlank()) "Popular Results" else "Search Results")
@@ -118,13 +141,24 @@ fun SearchScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
                             color = RexomiColors.Text,
                             fontSize = 20.sp,
                         )
-                        TvActionButton("Clear Search", onClick = { query = ""; filters = ContentFilters() })
+                        TvActionButton(
+                            "Clear Search",
+                            focusRequester = clearSearchFocus,
+                            onClick = {
+                                query = ""
+                                filters = ContentFilters()
+                                firstKey.requestFocus()
+                            },
+                        )
                     } else {
                         LazyRow(
                             modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            items(filteredItems) { item ->
+                            items(
+                                items = filteredItems,
+                                key = { item -> "${item.mediaType}:${item.id}" },
+                            ) { item ->
                                 TvPosterCard(
                                     title = item.title,
                                     posterUrl = item.posterUrl,
@@ -149,8 +183,18 @@ private fun SearchKeyboardPanel(
     onQueryChanged: (String) -> Unit,
     firstKey: FocusRequester,
     filterFocus: FocusRequester,
+    headerFocus: FocusRequester?,
     modifier: Modifier,
 ) {
+    val keyFocusRequesters = remember(firstKey) {
+        keyboardRows.mapIndexed { rowIndex, row ->
+            row.mapIndexed { keyIndex, _ ->
+                if (rowIndex == 0 && keyIndex == 0) firstKey else FocusRequester()
+            }
+        }
+    }
+    val actionFocusRequesters = remember { List(3) { FocusRequester() } }
+
     Column(modifier.verticalScroll(rememberScrollState())) {
         Text(
             text = if (query.isBlank()) "Search movies and shows..." else query,
@@ -169,20 +213,62 @@ private fun SearchKeyboardPanel(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     keys.forEachIndexed { keyIndex, key ->
+                        val keyFocus = keyFocusRequesters[rowIndex][keyIndex]
+                        val previousRowIndex = (rowIndex - 1).coerceAtLeast(0)
                         TvChoice(
                             key,
                             false,
-                            modifier = if (rowIndex == keyboardRows.lastIndex) Modifier.focusProperties { down = filterFocus } else Modifier,
-                            focusRequester = if (rowIndex == 0 && keyIndex == 0) firstKey else null,
+                            modifier = Modifier.focusProperties {
+                                if (keyIndex > 0) left = keyFocusRequesters[rowIndex][keyIndex - 1]
+                                if (keyIndex < keys.lastIndex) right = keyFocusRequesters[rowIndex][keyIndex + 1]
+                                if (rowIndex > 0) {
+                                    up = keyFocusRequesters[previousRowIndex][keyIndex.coerceAtMost(keyboardRows[previousRowIndex].lastIndex)]
+                                } else {
+                                    up = headerFocus ?: FocusRequester.Cancel
+                                }
+                                down = if (rowIndex == keyboardRows.lastIndex) {
+                                    val actionIndex = (keyIndex * actionFocusRequesters.size / keys.size)
+                                        .coerceAtMost(actionFocusRequesters.lastIndex)
+                                    actionFocusRequesters[actionIndex]
+                                } else {
+                                    keyFocusRequesters[rowIndex + 1][keyIndex.coerceAtMost(keyboardRows[rowIndex + 1].lastIndex)]
+                                }
+                            },
+                            focusRequester = keyFocus,
                         ) { onQueryChanged(query + key) }
                     }
                 }
             }
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TvActionButton("Space", modifier = Modifier.focusProperties { down = filterFocus }) { onQueryChanged(query + " ") }
-                TvActionButton("Backspace", modifier = Modifier.focusProperties { down = filterFocus }) { onQueryChanged(query.dropLast(1)) }
-                TvActionButton("Clear", modifier = Modifier.focusProperties { down = filterFocus }) { onQueryChanged("") }
+                TvActionButton(
+                    "Space",
+                    modifier = Modifier.focusProperties {
+                        right = actionFocusRequesters[1]
+                        up = keyFocusRequesters.last()[keyFocusRequesters.last().lastIndex / 3]
+                        down = filterFocus
+                    },
+                    focusRequester = actionFocusRequesters[0],
+                ) { onQueryChanged(query + " ") }
+                TvActionButton(
+                    "Backspace",
+                    modifier = Modifier.focusProperties {
+                        left = actionFocusRequesters[0]
+                        right = actionFocusRequesters[2]
+                        up = keyFocusRequesters.last()[keyFocusRequesters.last().lastIndex / 2]
+                        down = filterFocus
+                    },
+                    focusRequester = actionFocusRequesters[1],
+                ) { onQueryChanged(query.dropLast(1)) }
+                TvActionButton(
+                    "Clear",
+                    modifier = Modifier.focusProperties {
+                        left = actionFocusRequesters[1]
+                        up = keyFocusRequesters.last().last()
+                        down = filterFocus
+                    },
+                    focusRequester = actionFocusRequesters[2],
+                ) { onQueryChanged("") }
             }
         }
     }

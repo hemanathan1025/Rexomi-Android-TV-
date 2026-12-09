@@ -6,12 +6,10 @@ val localProperties = Properties().apply {
         localPropertiesFile.inputStream().use { load(it) }
     }
 }
-val tmdbCredential = (
-    localProperties.getProperty("TMDB_READ_ACCESS_TOKEN")
-        ?: localProperties.getProperty("TMDB_API_KEY")
-        ?: ""
-    ).trim()
-val tmdbUsesBearerToken = tmdbCredential.startsWith("eyJ")
+val tmdbReadAccessToken = localProperties.getProperty("TMDB_READ_ACCESS_TOKEN").orEmpty().trim()
+val tmdbApiKey = localProperties.getProperty("TMDB_API_KEY").orEmpty().trim()
+val tmdbCredential = tmdbReadAccessToken.ifEmpty { tmdbApiKey }
+val tmdbUsesBearerToken = tmdbReadAccessToken.isNotEmpty()
 val escapedTmdbCredential = tmdbCredential
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")

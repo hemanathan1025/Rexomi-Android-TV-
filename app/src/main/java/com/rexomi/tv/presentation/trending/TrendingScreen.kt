@@ -16,17 +16,27 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rexomi.tv.core.navigation.ScreenRoutes
+import com.rexomi.tv.core.navigation.ScreenErrorHandler
 import com.rexomi.tv.presentation.browse.BrowseFrame
 import com.rexomi.tv.presentation.browse.PosterRail
 import com.rexomi.tv.presentation.browse.StaticPill
 import com.rexomi.tv.presentation.viewmodel.TmdbViewModel
 
 @Composable
-fun TrendingScreen(onNavigate: (String) -> Unit) {
+fun TrendingScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = { _, _, _ -> }) {
     val tmdbViewModel: TmdbViewModel = viewModel()
     val trendingList by tmdbViewModel.trendingMovies.collectAsStateWithLifecycle()
     val popularMovies by tmdbViewModel.popularMovies.collectAsStateWithLifecycle()
+    val operationError by tmdbViewModel.operationError.collectAsStateWithLifecycle()
     var selectedPeriod by remember { mutableStateOf("Today") }
+
+    androidx.compose.runtime.LaunchedEffect(operationError?.message) {
+        operationError?.let { error ->
+            onError(error.message, error.isNetworkError) {
+                tmdbViewModel.loadTrendingMovies(if (selectedPeriod == "Today") "day" else "week")
+            }
+        }
+    }
 
     BrowseFrame(selectedTab = "Home", onNavigate = onNavigate) {
         Column(

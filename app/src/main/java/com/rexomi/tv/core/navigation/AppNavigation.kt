@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
@@ -34,16 +35,22 @@ import com.rexomi.tv.presentation.trending.TrendingScreen
 import com.rexomi.tv.presentation.tvdetails.TVDetailsScreen
 import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.profile.RexomiProfile
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppNavigation() {
 
     val navController = rememberNavController()
     val appContext = LocalContext.current.applicationContext
+    val appScope = rememberCoroutineScope()
     var profilesLoaded by remember { mutableStateOf(false) }
     var splashFinished by remember { mutableStateOf(false) }
+    var profileSelectionInProgress by remember { mutableStateOf(false) }
     var pendingHomeShortcut by remember { mutableStateOf<String?>(null) }
     var profileBeingEdited by remember { mutableStateOf<RexomiProfile?>(null) }
+    var screenErrorMessage by remember { mutableStateOf("") }
+    var screenErrorRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var errorRouteActive by remember { mutableStateOf(false) }
     LaunchedEffect(appContext) {
         RexomiProfiles.load(appContext)
         profilesLoaded = true
@@ -71,9 +78,6 @@ fun AppNavigation() {
     )
     val navigateTo: (String) -> Unit = { route ->
         if (route in topLevelRoutes) {
-            if (route == ScreenRoutes.Home && navController.currentDestination?.route != ScreenRoutes.Home) {
-                pendingHomeShortcut = ScreenRoutes.Home
-            }
             navController.navigate(route) {
                 popUpTo(ScreenRoutes.Home) { saveState = true }
                 launchSingleTop = true
@@ -82,6 +86,29 @@ fun AppNavigation() {
         } else {
             navController.navigate(route)
         }
+    }
+    val reportError: ScreenErrorHandler = { message, isNetworkError, retry ->
+        val currentRoute = navController.currentDestination?.route
+        if (!errorRouteActive && currentRoute != ScreenRoutes.Error && currentRoute != ScreenRoutes.NoNetwork) {
+            screenErrorMessage = message
+            screenErrorRetry = retry
+            errorRouteActive = true
+            navController.navigate(if (isNetworkError) ScreenRoutes.NoNetwork else ScreenRoutes.Error) {
+                launchSingleTop = true
+            }
+        }
+    }
+    val retryFailedOperation: () -> Unit = {
+        val retry = screenErrorRetry
+        errorRouteActive = false
+        screenErrorRetry = null
+        navController.popBackStack()
+        retry?.invoke()
+    }
+    val leaveErrorScreen: () -> Unit = {
+        errorRouteActive = false
+        screenErrorRetry = null
+        goBack()
     }
 
     NavHost(
@@ -95,12 +122,23 @@ fun AppNavigation() {
 
         composable(ScreenRoutes.ProfileSelection) {
             ProfileSelectionScreen(
-                onSelectProfile = {
-                    val returnedToHome = navController.popBackStack(ScreenRoutes.Home, inclusive = false)
-                    if (!returnedToHome) {
-                        navController.navigate(ScreenRoutes.Home) {
-                            popUpTo(ScreenRoutes.ProfileSelection) { inclusive = true }
-                            launchSingleTop = true
+                onSelectProfile = { profile ->
+                    if (!profileSelectionInProgress) {
+                        profileSelectionInProgress = true
+                        appScope.launch {
+                            val selected = try {
+                                RexomiProfiles.select(appContext, profile)
+                            } catch (_: Exception) {
+                                false
+                            }
+                            if (selected && navController.currentDestination?.route == ScreenRoutes.ProfileSelection) {
+                                navController.navigate(ScreenRoutes.Home) {
+                                    popUpTo(ScreenRoutes.ProfileSelection) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            } else {
+                                profileSelectionInProgress = false
+                            }
                         }
                     }
                 },
@@ -114,14 +152,18 @@ fun AppNavigation() {
 
         composable(ScreenRoutes.Profile) {
             ProfileScreen(
-                onMyList = { navigateTo(ScreenRoutes.MyList) },
-                onAddProfile = {
-                    profileBeingEdited = null
-                    navigateTo(ScreenRoutes.CreateProfile)
-                },
                 onEditProfile = { profile ->
                     profileBeingEdited = profile
                     navigateTo(ScreenRoutes.CreateProfile)
+                },
+                onLogout = {
+                    if (navController.currentDestination?.route != ScreenRoutes.ProfileSelection) {
+                        profileSelectionInProgress = false
+                        navController.navigate(ScreenRoutes.ProfileSelection) {
+                            popUpTo(ScreenRoutes.Home) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
                 },
                 onBack = goBack,
             )
@@ -133,7 +175,8 @@ fun AppNavigation() {
                 onShortcutHandled = { pendingHomeShortcut = null },
                 onNavigate = { route ->
                     navigateTo(route)
-                }
+                },
+                onError = reportError,
             )
         }
 
@@ -142,7 +185,8 @@ fun AppNavigation() {
                 onNavigate = { route ->
                     navigateTo(route)
                 },
-                onBack = goBack
+                onBack = goBack,
+                onError = reportError,
             )
         }
 
@@ -154,7 +198,8 @@ fun AppNavigation() {
             TVDetailsScreen(
                 seriesId = id.ifEmpty { "1399" },
                 onNavigate = { route -> navigateTo(route) },
-                onBack = goBack
+                onBack = goBack,
+                onError = reportError,
             )
         }
 
@@ -166,7 +211,8 @@ fun AppNavigation() {
             MovieDetailsScreen(
                 movieId = id.ifEmpty { "550" },
                 onNavigate = { route -> navigateTo(route) },
-                onBack = goBack
+                onBack = goBack,
+                onError = reportError,
             )
         }
 
@@ -201,7 +247,8 @@ fun AppNavigation() {
             TrendingScreen(
                 onNavigate = { route ->
                     navigateTo(route)
-                }
+                },
+                onError = reportError,
             )
         }
 
@@ -209,7 +256,8 @@ fun AppNavigation() {
             LatestMoviesScreen(
                 onNavigate = { route ->
                     navigateTo(route)
-                }
+                },
+                onError = reportError,
             )
         }
 
@@ -217,7 +265,8 @@ fun AppNavigation() {
             PopularContentScreen(
                 onNavigate = { route ->
                     navigateTo(route)
-                }
+                },
+                onError = reportError,
             )
         }
 
@@ -225,7 +274,8 @@ fun AppNavigation() {
             GenresScreen(
                 onNavigate = { route ->
                     navigateTo(route)
-                }
+                },
+                onError = reportError,
             )
         }
 
@@ -233,6 +283,7 @@ fun AppNavigation() {
             FiltersScreen(
                 onNavigate = { route -> navigateTo(route) },
                 onBack = goBack,
+                onError = reportError,
             )
         }
 
@@ -268,13 +319,18 @@ fun AppNavigation() {
         }
 
         composable(ScreenRoutes.Error) {
-            ErrorScreen(onBack = goBack, onRetry = goBack)
+            ErrorScreen(
+                message = screenErrorMessage,
+                onBack = leaveErrorScreen,
+                onRetry = retryFailedOperation,
+            )
         }
 
         composable(ScreenRoutes.NoNetwork) {
             NoNetworkScreen(
-                onConnected = { navigateTo(ScreenRoutes.Home) },
-                onBack = goBack
+                initialMessage = screenErrorMessage,
+                onConnected = retryFailedOperation,
+                onBack = leaveErrorScreen,
             )
         }
     }

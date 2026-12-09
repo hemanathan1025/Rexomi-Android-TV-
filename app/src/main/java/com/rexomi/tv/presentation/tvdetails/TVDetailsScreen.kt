@@ -49,6 +49,7 @@ import com.rexomi.tv.components.controls.TvSectionTitle
 import com.rexomi.tv.components.controls.TvTopBar
 import com.rexomi.tv.components.controls.SpotlightLoader
 import com.rexomi.tv.core.navigation.ScreenRoutes
+import com.rexomi.tv.core.navigation.ScreenErrorHandler
 import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.theme.RexomiColors
 import com.rexomi.tv.data.model.Episode
@@ -60,7 +61,8 @@ import kotlinx.coroutines.launch
 fun TVDetailsScreen(
     seriesId: String = "1399",
     onNavigate: (String) -> Unit = {},
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    onError: ScreenErrorHandler = { _, _, _ -> },
 ) {
     var season by remember { mutableIntStateOf(1) }
     val tmdbViewModel: TmdbViewModel = viewModel()
@@ -76,13 +78,21 @@ fun TVDetailsScreen(
 
     LaunchedEffect(seriesId, season, loadAttempt) {
         detailsLoading = true
-        val details = tmdbViewModel.getFullTvDetails(seriesId, season)
+        val result = tmdbViewModel.getFullTvDetailsResult(seriesId, season)
+        val details = result.getOrNull()
         if (details != null) {
             detailsState = details
             inMyList = RexomiProfiles.isSaved(details.mediaItem.title)
             episodesList = if (details.episodes.isNotEmpty()) details.episodes else tmdbViewModel.getTvSeasonEpisodes(seriesId, season)
         } else {
             inMyList = false
+            val failure = result.exceptionOrNull()
+            if (failure != null) {
+                onError(
+                    tmdbViewModel.describeTmdbFailure(failure),
+                    tmdbViewModel.isNetworkFailure(failure),
+                ) { loadAttempt++ }
+            }
         }
         detailsLoading = false
     }
@@ -133,7 +143,12 @@ fun TVDetailsScreen(
                         }
                         TvActionButton(if (inMyList) "✓  Added to My List" else "＋  My List") {
                             scope.launch {
-                                inMyList = RexomiProfiles.toggleSavedTitle(appContext, title, type = "Shows")
+                                inMyList = RexomiProfiles.toggleSavedTitle(
+                                    appContext,
+                                    title,
+                                    type = "Shows",
+                                    mediaItem = item,
+                                )
                             }
                         }
                     }

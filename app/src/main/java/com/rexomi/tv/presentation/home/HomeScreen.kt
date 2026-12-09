@@ -55,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.rexomi.tv.core.navigation.ScreenRoutes
+import com.rexomi.tv.core.navigation.ScreenErrorHandler
 import com.rexomi.tv.components.controls.SpotlightLoader
 import com.rexomi.tv.core.profile.PlaybackProgress
 import com.rexomi.tv.core.profile.RexomiProfiles
@@ -70,6 +71,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(
     onNavigate: (String) -> Unit,
+    onError: ScreenErrorHandler = { _, _, _ -> },
     shortcutRoute: String? = null,
     onShortcutHandled: () -> Unit = {},
 ) {
@@ -85,8 +87,23 @@ fun HomeScreen(
         RexomiProfiles.continueWatchingList().any { it.contentId == featuredContentId }
     val trendingMovies by tmdbViewModel.trendingMovies.collectAsStateWithLifecycle()
     val tmdbGenres by tmdbViewModel.genres.collectAsStateWithLifecycle()
+    val homeError = homeState as? UiState.Error
+    val operationError by tmdbViewModel.operationError.collectAsStateWithLifecycle()
 
-    var highlightedTab by remember { mutableStateOf("Home") }
+    LaunchedEffect(homeError?.message) {
+        homeError?.let { error ->
+            onError(error.message, error.isNetworkError) { tmdbViewModel.loadHomeData() }
+        }
+    }
+    LaunchedEffect(operationError?.message) {
+        operationError?.let { error ->
+            onError(error.message, error.isNetworkError) {
+                tmdbViewModel.loadHomeData()
+                tmdbViewModel.loadGenres()
+            }
+        }
+    }
+
     var suppressTabAutofocus by remember { mutableStateOf(false) }
     val appContext = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -96,12 +113,11 @@ fun HomeScreen(
     val listFocus = remember { FocusRequester() }
     val movieShortcutBringRequester = remember { BringIntoViewRequester() }
     val showShortcutBringRequester = remember { BringIntoViewRequester() }
-    val myListShortcutBringRequester = remember { BringIntoViewRequester() }
     val homeScrollState = rememberScrollState()
     // Rows: continue, top rated, trending filters, trending, latest, popular movies,
-    // upcoming movies, popular shows, ongoing, airing, genres, recommendations, and My List.
+    // upcoming movies, popular shows, ongoing, airing, genres, and recommendations.
     val rowFocus = remember {
-        List(13) { row ->
+        List(12) { row ->
             val count = when (row) {
                 2 -> 2
                 10 -> 30
@@ -115,7 +131,6 @@ fun HomeScreen(
         "Home" to homeEntryFocus,
         "Movies" to rowFocus[4].first(),
         "Shows" to rowFocus[7].first(),
-        "My List" to rowFocus[12].first(),
     )
     val handleNavigation: (String) -> Unit = { route ->
         if (route == ScreenRoutes.Home) {
@@ -130,7 +145,6 @@ fun HomeScreen(
             ScreenRoutes.Home -> homeEntryFocus to null
             ScreenRoutes.LatestMovies -> rowFocus[4].first() to movieShortcutBringRequester
             ScreenRoutes.PopularContent -> rowFocus[7].first() to showShortcutBringRequester
-            ScreenRoutes.MyList -> rowFocus[12].first() to myListShortcutBringRequester
             else -> null
         }
         val target = shortcut?.first
@@ -148,7 +162,6 @@ fun HomeScreen(
 
     BrowseFrame(
         selectedTab = "Home",
-        highlightedTab = highlightedTab,
         onNavigate = handleNavigation,
         focusSelectedTab = !suppressTabAutofocus,
         contentEntryFocusRequester = homeEntryFocus,
@@ -174,10 +187,12 @@ fun HomeScreen(
                 myListAdded = featuredItem?.let { RexomiProfiles.isSaved(it.title) } == true,
                 onMyList = {
                     featuredItem?.let { movie ->
-                        scope.launch { RexomiProfiles.toggleSavedTitle(appContext, movie.title, type = "Movies") }
+                        scope.launch {
+                            RexomiProfiles.toggleSavedTitle(appContext, movie.title, type = "Movies", mediaItem = movie)
+                        }
                     }
                 },
-                onSectionFocused = { highlightedTab = "Home" },
+                onSectionFocused = {},
                 loadingPhase = spotlightPhase,
             ) else {
                 if (isHomeLoading) {
@@ -209,7 +224,7 @@ fun HomeScreen(
                 itemUpFocusRequesters = List(rowFocus[0].size) { playFocus },
                 itemDownFocusRequesters = rowFocus[1],
                 itemLeftFocusRequester = headerFocusRequester,
-                onItemFocused = { highlightedTab = "Home" },
+                onItemFocused = {},
                 onItemClick = { item -> onNavigate(ScreenRoutes.player(item.contentId, item.title)) },
                 onBrowse = { onNavigate(ScreenRoutes.LatestMovies) },
             )
@@ -223,7 +238,7 @@ fun HomeScreen(
                 itemUpFocusRequesters = rowFocus[0],
                 itemDownFocusRequesters = rowFocus[2],
                 firstItemLeftFocusRequester = headerFocusRequester,
-                onItemFocused = { highlightedTab = "Movies" },
+                onItemFocused = {},
                 onItemClick = { idx ->
                     val item = homeData?.topRatedMovies?.getOrNull(idx)
                     onNavigate(if (item != null) "${ScreenRoutes.MovieDetails}?id=${item.id}" else ScreenRoutes.MovieDetails)
@@ -238,7 +253,7 @@ fun HomeScreen(
                 posterFocusRequesters = rowFocus[3],
                 posterDownFocusRequesters = rowFocus[4],
                 headerFocusRequester = headerFocusRequester,
-                onSectionFocused = { highlightedTab = "Home" },
+                onSectionFocused = {},
                 onPosterClick = { idx ->
                     val item = trendingMovies.getOrNull(idx)
                     onNavigate(if (item != null) "${ScreenRoutes.MovieDetails}?id=${item.id}" else ScreenRoutes.MovieDetails)
@@ -258,7 +273,7 @@ fun HomeScreen(
                 itemUpFocusRequesters = rowFocus[3],
                 itemDownFocusRequesters = rowFocus[5],
                 firstItemLeftFocusRequester = headerFocusRequester,
-                onItemFocused = { highlightedTab = "Movies" },
+                onItemFocused = {},
                 onItemClick = { idx ->
                     val item = homeData?.latestMovies?.getOrNull(idx)
                     onNavigate(if (item != null) "${ScreenRoutes.MovieDetails}?id=${item.id}" else ScreenRoutes.MovieDetails)
@@ -273,7 +288,7 @@ fun HomeScreen(
                 itemUpFocusRequesters = rowFocus[4],
                 itemDownFocusRequesters = rowFocus[6],
                 firstItemLeftFocusRequester = headerFocusRequester,
-                onItemFocused = { highlightedTab = "Movies" },
+                onItemFocused = {},
                 onItemClick = { idx ->
                     val item = homeData?.popularMovies?.getOrNull(idx)
                     onNavigate(if (item != null) "${ScreenRoutes.MovieDetails}?id=${item.id}" else ScreenRoutes.MovieDetails)
@@ -288,7 +303,7 @@ fun HomeScreen(
                 itemUpFocusRequesters = rowFocus[5],
                 itemDownFocusRequesters = rowFocus[7],
                 firstItemLeftFocusRequester = headerFocusRequester,
-                onItemFocused = { highlightedTab = "Movies" },
+                onItemFocused = {},
                 onItemClick = { idx ->
                     val item = homeData?.upcomingMovies?.getOrNull(idx)
                     onNavigate(if (item != null) "${ScreenRoutes.MovieDetails}?id=${item.id}" else ScreenRoutes.MovieDetails)
@@ -304,7 +319,7 @@ fun HomeScreen(
                 itemUpFocusRequesters = rowFocus[6],
                 itemDownFocusRequesters = rowFocus[8],
                 firstItemLeftFocusRequester = headerFocusRequester,
-                onItemFocused = { highlightedTab = "Shows" },
+                onItemFocused = {},
                 onItemClick = { idx ->
                     val item = homeData?.popularTvShows?.getOrNull(idx)
                     onNavigate(if (item != null) "${ScreenRoutes.TVDetails}?id=${item.id}" else ScreenRoutes.TVDetails)
@@ -319,7 +334,7 @@ fun HomeScreen(
                 itemUpFocusRequesters = rowFocus[7],
                 itemDownFocusRequesters = rowFocus[9],
                 firstItemLeftFocusRequester = headerFocusRequester,
-                onItemFocused = { highlightedTab = "Shows" },
+                onItemFocused = {},
                 onItemClick = { idx ->
                     val item = homeData?.ongoingShows?.getOrNull(idx)
                     onNavigate(if (item != null) "${ScreenRoutes.TVDetails}?id=${item.id}" else ScreenRoutes.TVDetails)
@@ -334,7 +349,7 @@ fun HomeScreen(
                 itemUpFocusRequesters = rowFocus[8],
                 itemDownFocusRequesters = rowFocus[10],
                 firstItemLeftFocusRequester = headerFocusRequester,
-                onItemFocused = { highlightedTab = "Shows" },
+                onItemFocused = {},
                 onItemClick = { idx ->
                     val item = homeData?.airingTodayShows?.getOrNull(idx)
                     onNavigate(if (item != null) "${ScreenRoutes.TVDetails}?id=${item.id}" else ScreenRoutes.TVDetails)
@@ -346,7 +361,7 @@ fun HomeScreen(
                 itemUpFocusRequesters = rowFocus[9],
                 itemDownFocusRequesters = rowFocus[11],
                 headerFocusRequester = headerFocusRequester,
-                onSectionFocused = { highlightedTab = "Movies" },
+                onSectionFocused = {},
                 onGenreClick = { onNavigate(ScreenRoutes.Genres) },
             )
             PosterRail(
@@ -356,42 +371,13 @@ fun HomeScreen(
                 posterHeight = 112.dp,
                 itemFocusRequesters = rowFocus[11],
                 itemUpFocusRequesters = rowFocus[10],
-                itemDownFocusRequesters = rowFocus[12],
                 firstItemLeftFocusRequester = headerFocusRequester,
-                onItemFocused = { highlightedTab = "Movies" },
+                onItemFocused = {},
                 onItemClick = { idx ->
                     val item = homeData?.recommendations?.getOrNull(idx)
                     onNavigate(if (item != null) "${ScreenRoutes.MovieDetails}?id=${item.id}" else ScreenRoutes.MovieDetails)
                 },
             )
-            if (RexomiProfiles.savedTitles().isEmpty()) {
-                EmptyMyListSection(
-                    sectionModifier = Modifier.bringIntoViewRequester(myListShortcutBringRequester),
-                    focusRequester = rowFocus[12].first(),
-                    upFocusRequester = rowFocus[11].first(),
-                    leftFocusRequester = headerFocusRequester,
-                    onSectionFocused = { highlightedTab = "My List" },
-                    onBrowse = { onNavigate(ScreenRoutes.LatestMovies) },
-                )
-            } else {
-                PosterRail(
-                    title = "My List",
-                    sectionModifier = Modifier.bringIntoViewRequester(myListShortcutBringRequester),
-                    itemTitles = RexomiProfiles.savedTitles().take(rowFocus[12].size),
-                    posterHeight = 112.dp,
-                    itemFocusRequesters = rowFocus[12],
-                    itemUpFocusRequesters = rowFocus[11],
-                    firstItemLeftFocusRequester = headerFocusRequester,
-                    onItemFocused = { highlightedTab = "My List" },
-                    onItemClick = { index ->
-                        val title = RexomiProfiles.savedTitles().getOrNull(index)
-                        if (title != null) {
-                            val route = if (RexomiProfiles.savedType(title) == "Shows") ScreenRoutes.TVDetails else ScreenRoutes.MovieDetails
-                            onNavigate("$route?id=${android.net.Uri.encode(title)}")
-                        }
-                    },
-                )
-            }
         }
     }
 }
@@ -493,31 +479,6 @@ private fun FeaturedBanner(
                 Text("Featured artwork unavailable", color = RexomiColors.Primary)
             }
         }
-    }
-}
-
-@Composable
-private fun EmptyMyListSection(
-    sectionModifier: Modifier,
-    focusRequester: FocusRequester,
-    upFocusRequester: FocusRequester,
-    leftFocusRequester: FocusRequester?,
-    onSectionFocused: () -> Unit,
-    onBrowse: () -> Unit,
-) {
-    Column(modifier = sectionModifier) {
-        Text("My List", color = RexomiColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        StaticPill(
-            text = "Your list is empty · Browse movies",
-            modifier = Modifier.focusProperties {
-                up = upFocusRequester
-                if (leftFocusRequester != null) left = leftFocusRequester
-            },
-            focusRequester = focusRequester,
-            onFocusChange = { if (it) onSectionFocused() },
-            onClick = onBrowse,
-        )
     }
 }
 

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -48,16 +47,14 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ProfileScreen(
-    onMyList: () -> Unit,
-    onAddProfile: () -> Unit,
     onEditProfile: (RexomiProfile) -> Unit,
+    onLogout: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val firstProfile = remember { FocusRequester() }
     val activeProfile = RexomiProfiles.activeProfile
-    val savedTitles = RexomiProfiles.savedTitles()
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) { firstProfile.requestFocus() }
 
@@ -80,23 +77,10 @@ fun ProfileScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(26.dp))
-                    Text("My List · ${savedTitles.size} titles", color = RexomiColors.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(10.dp))
-                    if (savedTitles.isEmpty()) {
-                        Text("Your saved movies and shows will appear here.", color = RexomiColors.Primary, fontSize = 15.sp)
-                    } else {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            itemsIndexed(savedTitles.take(4)) { index, title ->
-                                SavedTitlePreview(title = title, index = index, onClick = onMyList)
-                            }
-                        }
-                    }
                     Spacer(Modifier.height(24.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TvActionButton("View My List", selected = true, onClick = onMyList)
                         TvActionButton("Edit profile", onClick = { onEditProfile(activeProfile) })
-                        TvActionButton("Add profile", onClick = onAddProfile)
+                        TvActionButton("Logout", onClick = onLogout)
                     }
                 }
 
@@ -113,7 +97,6 @@ fun ProfileScreen(
                                 scope.launch { RexomiProfiles.select(context, profile) }
                             }
                         }
-                        item { AddProfileCard(onAddProfile) }
                     }
                 }
             }
@@ -165,39 +148,3 @@ private fun ProfileSwitcherCard(
     }
 }
 
-@Composable
-private fun AddProfileCard(onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        modifier = Modifier.width(132.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            Modifier.size(120.dp).background(RexomiColors.Surface1, shape).clickable(onClick = onClick).focusable(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("+", color = RexomiColors.Primary, fontSize = 40.sp)
-        }
-        Text("Add profile", color = RexomiColors.Text, fontSize = 14.sp)
-    }
-}
-
-@Composable
-private fun SavedTitlePreview(title: String, index: Int, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .width(96.dp)
-            .clickable(onClick = onClick)
-            .focusable(),
-    ) {
-        Box(
-            Modifier.size(width = 96.dp, height = 112.dp)
-                .background(RexomiProfiles.avatarColor(index), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("R", color = RexomiColors.Text.copy(alpha = 0.45f), fontSize = 38.sp, fontWeight = FontWeight.Black)
-        }
-        Text(title, Modifier.padding(top = 6.dp), color = RexomiColors.Primary, fontSize = 11.sp, maxLines = 1)
-    }
-}
