@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,7 +84,7 @@ fun TVDetailsScreen(
         val details = result.getOrNull()
         if (details != null) {
             detailsState = details
-            inMyList = RexomiProfiles.isSaved(details.mediaItem.title)
+            inMyList = RexomiProfiles.isSaved(details.mediaItem)
             episodesList = if (details.episodes.isNotEmpty()) details.episodes else tmdbViewModel.getTvSeasonEpisodes(seriesId, season)
         } else {
             inMyList = false
@@ -186,14 +188,17 @@ fun TVDetailsScreen(
                     }
                 }
                 Column(Modifier.weight(0.92f).background(RexomiColors.Surface1, RoundedCornerShape(22.dp)).padding(22.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        (1..totalSeasons.coerceAtMost(5)).forEach { n ->
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        (1..totalSeasons).forEach { n ->
                             TvChoice("S$n", season == n) { season = n }
                         }
                     }
                     Spacer(Modifier.height(14.dp))
                     if (episodesList.isNotEmpty()) {
-                        episodesList.take(5).forEach { ep ->
+                        episodesList.forEach { ep ->
                             val episodeContentId = "${playbackContentId}:s$season:e${ep.episodeNumber}"
                             val episodeInProgress = RexomiProfiles.continueWatchingList()
                                 .any { it.contentId == episodeContentId }
@@ -242,7 +247,7 @@ fun TVDetailsScreen(
 private fun EpisodeRow(
     number: Int,
     title: String,
-    duration: String = "42 min",
+    duration: String = "",
     stillUrl: String? = null,
     actionLabel: String = "▶",
     onClick: () -> Unit
@@ -260,7 +265,9 @@ private fun EpisodeRow(
         Text(number.toString().padStart(2, '0'), color = RexomiColors.Accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Column(Modifier.weight(1f)) {
             Text(title, color = RexomiColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(duration, color = RexomiColors.Primary, fontSize = 12.sp)
+            if (duration.isNotBlank()) {
+                Text(duration, color = RexomiColors.Primary, fontSize = 12.sp)
+            }
         }
         Box(
             Modifier

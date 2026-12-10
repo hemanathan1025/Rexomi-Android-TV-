@@ -44,6 +44,7 @@ fun LatestMoviesScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler
     val homeState by tmdbViewModel.homeState.collectAsStateWithLifecycle()
     val trendingMovies by tmdbViewModel.trendingMovies.collectAsStateWithLifecycle()
     val popularMovies by tmdbViewModel.popularMovies.collectAsStateWithLifecycle()
+    val movieGenres by tmdbViewModel.genres.collectAsStateWithLifecycle()
     val homeData = (homeState as? UiState.Success<HomeData>)?.data
     val homeError = homeState as? UiState.Error
     val operationError by tmdbViewModel.operationError.collectAsStateWithLifecycle()
@@ -81,7 +82,10 @@ fun LatestMoviesScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler
             }
         }
     }
-    val genres = allMovies.flatMap(MediaItem::genres).distinct().sorted()
+    val genreNamesById = movieGenres.toMap()
+    val genres = allMovies.flatMap { item ->
+        item.genres + item.genreIds.mapNotNull(genreNamesById::get)
+    }.distinct().sorted()
     val filteredMovies = filterCatalogItems(allMovies, filters, categoriesById)
     val loading = homeState is UiState.Loading && allMovies.isEmpty()
 

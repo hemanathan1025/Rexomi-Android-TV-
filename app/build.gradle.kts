@@ -9,7 +9,11 @@ val localProperties = Properties().apply {
 val tmdbReadAccessToken = localProperties.getProperty("TMDB_READ_ACCESS_TOKEN").orEmpty().trim()
 val tmdbApiKey = localProperties.getProperty("TMDB_API_KEY").orEmpty().trim()
 val tmdbCredential = tmdbReadAccessToken.ifEmpty { tmdbApiKey }
-val tmdbUsesBearerToken = tmdbReadAccessToken.isNotEmpty()
+// TMDB v4 read access tokens are JWT-shaped. Accept one in either property,
+// since it is easy to paste the v4 token into the generic TMDB_API_KEY entry.
+val tmdbApiKeyIsBearerToken = tmdbReadAccessToken.isEmpty() &&
+    tmdbApiKey.startsWith("eyJ") && tmdbApiKey.split('.').size == 3
+val tmdbUsesBearerToken = tmdbReadAccessToken.isNotEmpty() || tmdbApiKeyIsBearerToken
 val escapedTmdbCredential = tmdbCredential
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")

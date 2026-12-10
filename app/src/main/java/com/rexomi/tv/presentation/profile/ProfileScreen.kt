@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ProfileScreen(
     onEditProfile: (RexomiProfile) -> Unit,
+    onAddProfile: () -> Unit,
     onLogout: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -97,10 +98,45 @@ fun ProfileScreen(
                                 scope.launch { RexomiProfiles.select(context, profile) }
                             }
                         }
+                        item(key = "add-profile") {
+                            AddProfileCard(onClick = onAddProfile)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AddProfileCard(onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = Modifier.width(132.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(120.dp)
+                .clip(shape)
+                .background(RexomiColors.Surface1, shape)
+                .then(if (focused) Modifier.border(3.dp, RexomiColors.FocusRing, shape) else Modifier)
+                .onFocusChanged { focused = it.isFocused }
+                .clickable(onClick = onClick)
+                .focusable(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("+", color = if (focused) RexomiColors.Text else RexomiColors.Accent, fontSize = 54.sp, fontWeight = FontWeight.Light)
+        }
+        Text(
+            "Add profile",
+            color = if (focused) RexomiColors.Accent else RexomiColors.Text,
+            fontSize = 14.sp,
+            fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+        )
     }
 }
 

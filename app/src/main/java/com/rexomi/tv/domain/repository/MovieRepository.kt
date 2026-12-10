@@ -22,5 +22,7 @@ interface MovieRepository {
     suspend fun getTvSeasonEpisodes(seriesId: String, seasonNumber: Int): Result<List<Episode>>
     suspend fun searchContent(query: String): Result<List<MediaItem>>
     suspend fun getGenres(): Result<List<Pair<Int, String>>>
+    suspend fun getTvGenres(): Result<List<Pair<Int, String>>>
     suspend fun getMoviesByGenre(genreId: Int): Result<List<MediaItem>>
+    suspend fun getShowsByGenre(genreId: Int): Result<List<MediaItem>>
 }

@@ -41,43 +41,33 @@ fun MyListScreen(onNavigate: (String) -> Unit) {
     val tmdbViewModel: TmdbViewModel = viewModel()
     val appContext = LocalContext.current.applicationContext
     val profileName = RexomiProfiles.activeProfile.name
-    val savedTitles = RexomiProfiles.savedTitles()
+    val savedKeys = RexomiProfiles.savedKeys()
     var resolvedLegacyItems by remember(profileName) { mutableStateOf<Map<String, MediaItem>>(emptyMap()) }
-    LaunchedEffect(profileName, savedTitles) {
+    LaunchedEffect(profileName, savedKeys) {
         val resolved = buildMap {
-            savedTitles.forEach { title ->
-                if (RexomiProfiles.savedMediaItem(title, profileName) == null) {
-                    val type = RexomiProfiles.savedType(title, profileName)
+            savedKeys.forEach { key ->
+                if (RexomiProfiles.savedMediaItem(key, profileName) == null) {
+                    val title = RexomiProfiles.savedTitle(key, profileName)
+                    val type = RexomiProfiles.savedType(key, profileName)
                     tmdbViewModel.resolveSavedMediaItem(title, type)?.let { item ->
-                        RexomiProfiles.cacheSavedMediaItem(appContext, profileName, item)
-                        put(title, item)
+                        RexomiProfiles.cacheSavedMediaItem(appContext, profileName, key, item)
+                        put(key, item)
                     }
                 }
             }
         }
         resolvedLegacyItems = resolved
     }
-    val visibleTitles = savedTitles.filter { title ->
-        selectedCategory == "All" || RexomiProfiles.savedType(title) == selectedCategory
+    val visibleKeys = savedKeys.filter { key ->
+        selectedCategory == "All" || RexomiProfiles.savedType(key) == selectedCategory
     }
-    val visibleItems = visibleTitles.map { title ->
-        RexomiProfiles.savedMediaItem(title, profileName)
-            ?: resolvedLegacyItems[title]
-            ?: MediaItem(
-                id = title,
-                title = title,
-                overview = "",
-                posterUrl = null,
-                backdropUrl = null,
-                rating = 0.0,
-                releaseYear = "",
-                mediaType = RexomiProfiles.savedType(title, profileName),
-            )
+    val visibleItems = visibleKeys.mapNotNull { key ->
+        RexomiProfiles.savedMediaItem(key, profileName) ?: resolvedLegacyItems[key]
     }
     BrowseFrame(selectedTab = "My List", onNavigate = onNavigate, contentEntryFocusRequester = firstFilter) { headerFocusRequester ->
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Text("My List", color = RexomiColors.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("${RexomiProfiles.activeProfile.name}  •  ${visibleTitles.size} titles", color = RexomiColors.Primary, fontSize = 12.sp)
+            Text("${RexomiProfiles.activeProfile.name}  •  ${visibleKeys.size} titles", color = RexomiColors.Primary, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             androidx.compose.foundation.layout.Row(
                 modifier = Modifier.focusGroup(),
@@ -98,8 +88,8 @@ fun MyListScreen(onNavigate: (String) -> Unit) {
                 }
             }
             Spacer(Modifier.height(18.dp))
-            if (visibleTitles.isEmpty()) {
-                val emptyMessage = if (savedTitles.isEmpty()) {
+            if (visibleKeys.isEmpty()) {
+                val emptyMessage = if (savedKeys.isEmpty()) {
                     "Your list is empty. Add a movie or show to save it here."
                 } else {
                     "No saved ${selectedCategory.lowercase()} yet."
@@ -107,10 +97,12 @@ fun MyListScreen(onNavigate: (String) -> Unit) {
                 Text(emptyMessage, color = RexomiColors.Primary, fontSize = 16.sp)
                 Spacer(Modifier.height(12.dp))
                 StaticPill("Browse movies", onClick = { onNavigate(ScreenRoutes.LatestMovies) })
+            } else if (visibleItems.isEmpty()) {
+                Text("Saved title details are unavailable. Reconnect and reopen My List to try again.", color = RexomiColors.Primary)
             } else {
                 PosterRail(
                     "Saved for later",
-                    itemTitles = visibleTitles,
+                    itemTitles = visibleItems.map(MediaItem::title),
                     mediaItems = visibleItems,
                     posterHeight = 150.dp,
                     selectedFirst = true,

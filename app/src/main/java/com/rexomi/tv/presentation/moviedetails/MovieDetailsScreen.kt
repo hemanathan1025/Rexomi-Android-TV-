@@ -75,7 +75,7 @@ fun MovieDetailsScreen(
         val details = result.getOrNull()
         if (details != null) {
             detailsState = details
-            inMyList = RexomiProfiles.isSaved(details.mediaItem.title)
+            inMyList = RexomiProfiles.isSaved(details.mediaItem)
         } else {
             inMyList = false
             val failure = result.exceptionOrNull()

@@ -16,8 +16,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import java.io.IOException
+import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+import java.security.cert.CertificateException
+import java.security.cert.CertPathValidatorException
 import retrofit2.HttpException
 
 sealed interface UiState<out T> {
@@ -75,9 +79,16 @@ class TmdbViewModel(
     private val _genreMovies = MutableStateFlow<List<MediaItem>>(emptyList())
     val genreMovies: StateFlow<List<MediaItem>> = _genreMovies.asStateFlow()
 
+    private val _tvGenres = MutableStateFlow<List<Pair<Int, String>>>(emptyList())
+    val tvGenres: StateFlow<List<Pair<Int, String>>> = _tvGenres.asStateFlow()
+
+    private val _genreShows = MutableStateFlow<List<MediaItem>>(emptyList())
+    val genreShows: StateFlow<List<MediaItem>> = _genreShows.asStateFlow()
+
     init {
         loadHomeData()
         loadGenres()
+        loadTvGenres()
     }
 
     fun loadHomeData() {
@@ -181,12 +192,28 @@ class TmdbViewModel(
         }
     }
 
+    fun loadTvGenres() {
+        viewModelScope.launch {
+            _operationError.value = null
+            repository.getTvGenres().onSuccess { _tvGenres.value = it }
+                .onFailure { _operationError.value = uiError(it) }
+        }
+    }
+
     fun loadMoviesForGenre(genreId: Int) {
         viewModelScope.launch {
             _operationError.value = null
             repository.getMoviesByGenre(genreId).onSuccess { list ->
                 _genreMovies.value = list
             }.onFailure { _operationError.value = uiError(it) }
+        }
+    }
+
+    fun loadShowsForGenre(genreId: Int) {
+        viewModelScope.launch {
+            _operationError.value = null
+            repository.getShowsByGenre(genreId).onSuccess { _genreShows.value = it }
+                .onFailure { _operationError.value = uiError(it) }
         }
     }
 
@@ -245,6 +272,7 @@ class TmdbViewModel(
                     ?: "TMDB credential is missing. Add TMDB_READ_ACCESS_TOKEN or TMDB_API_KEY to local.properties and rebuild the app."
                 is UnknownHostException -> return "Can't resolve api.themoviedb.org. Check the emulator's internet or DNS settings."
                 is SocketTimeoutException -> return "TMDB took too long to respond. Check the emulator's connection and retry."
+                is SSLException, is CertificateException, is CertPathValidatorException -> return "TMDB's secure connection could not be verified. Check the emulator's date and time, VPN/proxy, then retry."
                 is HttpException -> return when (current.code()) {
                     401, 403 -> "TMDB rejected the configured API credential (HTTP ${current.code()})."
                     429 -> "TMDB rate limit reached. Wait briefly, then retry."
@@ -264,7 +292,9 @@ class TmdbViewModel(
         var cause = error
         while (cause != null) {
             if (cause is MissingTmdbCredentialException) return false
-            if (cause is UnknownHostException || cause is SocketTimeoutException || cause is IOException) return true
+            if (cause is SSLException || cause is CertificateException || cause is CertPathValidatorException) return false
+            if (cause is UnknownHostException || cause is SocketTimeoutException || cause is ConnectException) return true
+            if (cause is IOException) return true
             cause = cause.cause
         }
         return false

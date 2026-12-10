@@ -10,7 +10,8 @@ data class MediaItem(
     val releaseYear: String,
     val mediaType: String, // "Movies" or "Shows"
     val durationOrMeta: String = "",
-    val genres: List<String> = emptyList()
+    val genres: List<String> = emptyList(),
+    val genreIds: List<Int> = emptyList()
 )
 
 data class CastMember(

@@ -46,7 +46,6 @@ fun AppNavigation() {
     var profilesLoaded by remember { mutableStateOf(false) }
     var splashFinished by remember { mutableStateOf(false) }
     var profileSelectionInProgress by remember { mutableStateOf(false) }
-    var pendingHomeShortcut by remember { mutableStateOf<String?>(null) }
     var profileBeingEdited by remember { mutableStateOf<RexomiProfile?>(null) }
     var screenErrorMessage by remember { mutableStateOf("") }
     var screenErrorRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -156,6 +155,10 @@ fun AppNavigation() {
                     profileBeingEdited = profile
                     navigateTo(ScreenRoutes.CreateProfile)
                 },
+                onAddProfile = {
+                    profileBeingEdited = null
+                    navigateTo(ScreenRoutes.CreateProfile)
+                },
                 onLogout = {
                     if (navController.currentDestination?.route != ScreenRoutes.ProfileSelection) {
                         profileSelectionInProgress = false
@@ -171,8 +174,6 @@ fun AppNavigation() {
 
         composable(ScreenRoutes.Home) {
             HomeScreen(
-                shortcutRoute = pendingHomeShortcut,
-                onShortcutHandled = { pendingHomeShortcut = null },
                 onNavigate = { route ->
                     navigateTo(route)
                 },

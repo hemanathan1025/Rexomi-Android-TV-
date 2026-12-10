@@ -141,7 +141,7 @@ class MovieRepositoryImpl(
                 episodeNumber = ep.episodeNumber,
                 title = ep.name,
                 overview = ep.overview.orEmpty(),
-                runtime = ep.runtime?.let { "$it min" } ?: "42 min",
+                runtime = ep.runtime?.let { "$it min" }.orEmpty(),
                 stillUrl = ep.stillPath?.let { "$imageBaseUrl$it" }
             )
         }
@@ -165,7 +165,7 @@ class MovieRepositoryImpl(
                 episodeNumber = ep.episodeNumber,
                 title = ep.name,
                 overview = ep.overview.orEmpty(),
-                runtime = ep.runtime?.let { "$it min" } ?: "42 min",
+                runtime = ep.runtime?.let { "$it min" }.orEmpty(),
                 stillUrl = ep.stillPath?.let { "$imageBaseUrl$it" }
             )
         }
@@ -191,10 +191,19 @@ class MovieRepositoryImpl(
         movieGenres.map { it.id to it.name }
     }.onFailure { Log.e(TAG, "getGenres error: ${it.message}", it) }
 
+    override suspend fun getTvGenres(): Result<List<Pair<Int, String>>> = runCatching {
+        apiService.getTvGenres().genres.orEmpty().map { it.id to it.name }
+    }.onFailure { Log.e(TAG, "getTvGenres error: ${it.message}", it) }
+
     override suspend fun getMoviesByGenre(genreId: Int): Result<List<MediaItem>> = runCatching {
         val response = apiService.discoverMoviesByGenre(genreId)
         response.results.orEmpty().map { it.toMediaItem("Movies") }
     }.onFailure { Log.e(TAG, "getMoviesByGenre error for genre $genreId: ${it.message}", it) }
+
+    override suspend fun getShowsByGenre(genreId: Int): Result<List<MediaItem>> = runCatching {
+        val response = apiService.discoverTvByGenre(genreId)
+        response.results.orEmpty().map { it.toMediaItem("Shows") }
+    }.onFailure { Log.e(TAG, "getShowsByGenre error for genre $genreId: ${it.message}", it) }
 
     private suspend fun resolveMovieId(input: String): Int {
         val directId = input.toIntOrNull()
@@ -223,7 +232,8 @@ class MovieRepositoryImpl(
             backdropUrl = backdropPath?.let { "$backdropBaseUrl$it" },
             rating = voteAverage ?: 0.0,
             releaseYear = year,
-            mediaType = type
+            mediaType = type,
+            genreIds = genreIds.orEmpty()
         )
     }
 
@@ -241,7 +251,8 @@ class MovieRepositoryImpl(
             releaseYear = year,
             mediaType = "Movies",
             durationOrMeta = duration,
-            genres = genreNames
+            genres = genreNames,
+            genreIds = genres.orEmpty().map { it.id }
         )
     }
 
@@ -259,7 +270,8 @@ class MovieRepositoryImpl(
             releaseYear = year,
             mediaType = "Shows",
             durationOrMeta = seasonsStr,
-            genres = genreNames
+            genres = genreNames,
+            genreIds = genres.orEmpty().map { it.id }
         )
     }
 }

@@ -13,7 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -28,35 +31,46 @@ import com.rexomi.tv.core.theme.RexomiColors
 import com.rexomi.tv.presentation.browse.BrowseFrame
 import com.rexomi.tv.presentation.browse.GenreTile
 import com.rexomi.tv.presentation.browse.PosterRail
+import com.rexomi.tv.presentation.browse.StaticPill
 import com.rexomi.tv.presentation.viewmodel.TmdbViewModel
 
 @Composable
 fun GenresScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = { _, _, _ -> }) {
     val tmdbViewModel: TmdbViewModel = viewModel()
     val genres by tmdbViewModel.genres.collectAsStateWithLifecycle()
+    val tvGenres by tmdbViewModel.tvGenres.collectAsStateWithLifecycle()
     val genreMovies by tmdbViewModel.genreMovies.collectAsStateWithLifecycle()
+    val genreShows by tmdbViewModel.genreShows.collectAsStateWithLifecycle()
     val operationError by tmdbViewModel.operationError.collectAsStateWithLifecycle()
 
     var selectedGenreId by remember { mutableIntStateOf(0) }
+    var selectedType by rememberSaveable { mutableStateOf("Movies") }
+    val activeGenres = if (selectedType == "Movies") genres else tvGenres
+    val activeItems = if (selectedType == "Movies") genreMovies else genreShows
 
     LaunchedEffect(operationError?.message) {
         operationError?.let { error ->
             onError(error.message, error.isNetworkError) {
-                if (selectedGenreId == 0) tmdbViewModel.loadGenres()
-                else tmdbViewModel.loadMoviesForGenre(selectedGenreId)
+                when {
+                    selectedGenreId == 0 && selectedType == "Movies" -> tmdbViewModel.loadGenres()
+                    selectedGenreId == 0 -> tmdbViewModel.loadTvGenres()
+                    selectedType == "Movies" -> tmdbViewModel.loadMoviesForGenre(selectedGenreId)
+                    else -> tmdbViewModel.loadShowsForGenre(selectedGenreId)
+                }
             }
         }
     }
 
-    LaunchedEffect(genres) {
-        val firstId = genres.firstOrNull()?.first ?: return@LaunchedEffect
-        if (selectedGenreId == 0) {
+    LaunchedEffect(selectedType, activeGenres) {
+        val firstId = activeGenres.firstOrNull()?.first ?: return@LaunchedEffect
+        if (selectedGenreId == 0 || activeGenres.none { it.first == selectedGenreId }) {
             selectedGenreId = firstId
-            tmdbViewModel.loadMoviesForGenre(firstId)
+            if (selectedType == "Movies") tmdbViewModel.loadMoviesForGenre(firstId)
+            else tmdbViewModel.loadShowsForGenre(firstId)
         }
     }
 
-    val activeGenreName = genres.firstOrNull { it.first == selectedGenreId }?.second.orEmpty()
+    val activeGenreName = activeGenres.firstOrNull { it.first == selectedGenreId }?.second.orEmpty()
 
     BrowseFrame(selectedTab = "Movies", onNavigate = onNavigate) {
         Column(
@@ -65,7 +79,21 @@ fun GenresScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = { _
             Text("Browse by genre", color = RexomiColors.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(18.dp))
 
-            genres.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Movies", "Shows").forEach { type ->
+                    StaticPill(
+                        text = type,
+                        selected = selectedType == type,
+                        onClick = {
+                            selectedType = type
+                            selectedGenreId = 0
+                        },
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+
+            activeGenres.chunked(4).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { (id, name) ->
                         GenreTile(
@@ -74,7 +102,8 @@ fun GenresScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = { _
                             selected = id == selectedGenreId,
                             onClick = {
                                 selectedGenreId = id
-                                tmdbViewModel.loadMoviesForGenre(id)
+                                if (selectedType == "Movies") tmdbViewModel.loadMoviesForGenre(id)
+                                else tmdbViewModel.loadShowsForGenre(id)
                             }
                         )
                     }
@@ -84,14 +113,17 @@ fun GenresScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = { _
 
             Spacer(Modifier.height(16.dp))
 
-            if (genres.isEmpty()) Text("TMDB genres are unavailable.", color = RexomiColors.Primary)
+            if (activeGenres.isEmpty()) Text("TMDB genres are unavailable.", color = RexomiColors.Primary)
             else PosterRail(
-                title = "$activeGenreName Movies",
-                mediaItems = genreMovies,
+                title = "$activeGenreName $selectedType",
+                mediaItems = activeItems,
                 posterHeight = 112.dp
             ) { index ->
-                val item = genreMovies.getOrNull(index)
-                val route = if (item != null) "${ScreenRoutes.MovieDetails}?id=${item.id}" else ScreenRoutes.MovieDetails
+                val item = activeItems.getOrNull(index)
+                val route = if (item == null) ScreenRoutes.MovieDetails else {
+                    val detailsRoute = if (selectedType == "Movies") ScreenRoutes.MovieDetails else ScreenRoutes.TVDetails
+                    "$detailsRoute?id=${item.id}"
+                }
                 onNavigate(route)
             }
         }

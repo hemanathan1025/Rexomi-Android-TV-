@@ -29,7 +29,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,8 +71,6 @@ import kotlinx.coroutines.launch
 fun HomeScreen(
     onNavigate: (String) -> Unit,
     onError: ScreenErrorHandler = { _, _, _ -> },
-    shortcutRoute: String? = null,
-    onShortcutHandled: () -> Unit = {},
 ) {
     val tmdbViewModel: TmdbViewModel = viewModel()
     val homeState by tmdbViewModel.homeState.collectAsStateWithLifecycle()
@@ -104,20 +101,17 @@ fun HomeScreen(
         }
     }
 
-    var suppressTabAutofocus by remember { mutableStateOf(false) }
     val appContext = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val featuredFocus = remember { FocusRequester() }
     val unavailableHomeFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     val listFocus = remember { FocusRequester() }
-    val movieShortcutBringRequester = remember { BringIntoViewRequester() }
-    val showShortcutBringRequester = remember { BringIntoViewRequester() }
     val homeScrollState = rememberScrollState()
     // Rows: continue, top rated, trending filters, trending, latest, popular movies,
-    // upcoming movies, popular shows, ongoing, airing, genres, and recommendations.
+    // upcoming movies, popular shows, ongoing, airing, genres, recommendations, and My List.
     val rowFocus = remember {
-        List(12) { row ->
+        List(13) { row ->
             val count = when (row) {
                 2 -> 2
                 10 -> 30
@@ -129,41 +123,17 @@ fun HomeScreen(
     val homeEntryFocus = if (featuredItem != null) featuredFocus else unavailableHomeFocus
     val homeTabTargets = mapOf(
         "Home" to homeEntryFocus,
-        "Movies" to rowFocus[4].first(),
-        "Shows" to rowFocus[7].first(),
     )
     val handleNavigation: (String) -> Unit = { route ->
-        if (route == ScreenRoutes.Home) {
-            homeEntryFocus.requestFocus()
-        } else {
-            onNavigate(route)
-        }
-    }
-
-    LaunchedEffect(shortcutRoute) {
-        val shortcut = when (shortcutRoute) {
-            ScreenRoutes.Home -> homeEntryFocus to null
-            ScreenRoutes.LatestMovies -> rowFocus[4].first() to movieShortcutBringRequester
-            ScreenRoutes.PopularContent -> rowFocus[7].first() to showShortcutBringRequester
-            else -> null
-        }
-        val target = shortcut?.first
-        val bringRequester = shortcut?.second
-        if (target != null) {
-            suppressTabAutofocus = shortcutRoute != ScreenRoutes.Home
-            if (bringRequester != null) {
-                bringRequester.bringIntoView()
-                withFrameNanos { }
-            }
-            target.requestFocus()
-            onShortcutHandled()
+        when (route) {
+            ScreenRoutes.Home -> homeEntryFocus.requestFocus()
+            else -> onNavigate(route)
         }
     }
 
     BrowseFrame(
         selectedTab = "Home",
         onNavigate = handleNavigation,
-        focusSelectedTab = !suppressTabAutofocus,
         contentEntryFocusRequester = homeEntryFocus,
         tabContentFocusRequesters = homeTabTargets,
     ) { headerFocusRequester ->
@@ -184,7 +154,7 @@ fun HomeScreen(
                 },
                 onDetails = { item -> onNavigate("${ScreenRoutes.MovieDetails}?id=${item.id}") },
                 playLabel = if (featuredCanContinue) "▶  Continue" else "▶  Play",
-                myListAdded = featuredItem?.let { RexomiProfiles.isSaved(it.title) } == true,
+                myListAdded = featuredItem?.let { RexomiProfiles.isSaved(it) } == true,
                 onMyList = {
                     featuredItem?.let { movie ->
                         scope.launch {
@@ -267,7 +237,6 @@ fun HomeScreen(
                 title = "Latest Movies",
                 isLoading = isHomeLoading, loadingPhase = spotlightPhase,
                 mediaItems = homeData?.latestMovies,
-                sectionModifier = Modifier.bringIntoViewRequester(movieShortcutBringRequester),
                 posterHeight = 112.dp,
                 itemFocusRequesters = rowFocus[4],
                 itemUpFocusRequesters = rowFocus[3],
@@ -313,7 +282,6 @@ fun HomeScreen(
                 title = "Popular TV Shows",
                 isLoading = isHomeLoading, loadingPhase = spotlightPhase,
                 mediaItems = homeData?.popularTvShows,
-                sectionModifier = Modifier.bringIntoViewRequester(showShortcutBringRequester),
                 posterHeight = 112.dp,
                 itemFocusRequesters = rowFocus[7],
                 itemUpFocusRequesters = rowFocus[6],
@@ -378,6 +346,36 @@ fun HomeScreen(
                     onNavigate(if (item != null) "${ScreenRoutes.MovieDetails}?id=${item.id}" else ScreenRoutes.MovieDetails)
                 },
             )
+
+            val savedItems = RexomiProfiles.savedKeys().mapNotNull { key ->
+                RexomiProfiles.savedMediaItem(key)
+            }
+            PosterRail(
+                title = "My List",
+                mediaItems = savedItems,
+                posterHeight = 112.dp,
+                itemFocusRequesters = rowFocus[12],
+                itemUpFocusRequesters = rowFocus[11],
+                firstItemLeftFocusRequester = headerFocusRequester,
+                onItemFocused = {},
+                onItemClick = { idx ->
+                    val item = savedItems.getOrNull(idx)
+                    if (item != null) {
+                        val route = if (item.mediaType == "Shows") ScreenRoutes.TVDetails else ScreenRoutes.MovieDetails
+                        onNavigate("$route?id=${item.id}")
+                    }
+                },
+            )
+            if (savedItems.isEmpty()) {
+                StaticPill(
+                    text = "No saved titles yet",
+                    modifier = Modifier.focusProperties {
+                        up = rowFocus[11].first()
+                        if (headerFocusRequester != null) left = headerFocusRequester
+                    },
+                    focusRequester = rowFocus[12].first(),
+                )
+            }
         }
     }
 }

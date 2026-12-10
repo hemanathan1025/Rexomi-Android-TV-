@@ -81,11 +81,33 @@ object RexomiProfiles {
             activeProfile = restoredProfiles.firstOrNull {
                 it.name == preferences[activeProfileKey]
             } ?: restoredProfiles.first()
-            savedLists = decodeSavedLists(preferences[savedListsKey].orEmpty())
-            savedTypes = decodeSavedTypes(preferences[savedTypesKey].orEmpty())
-            savedMediaItems = decodeSavedMediaItems(preferences[savedMediaItemsKey].orEmpty())
+            val legacyLists = decodeSavedLists(preferences[savedListsKey].orEmpty())
+            val legacyTypes = decodeSavedTypes(preferences[savedTypesKey].orEmpty())
+            val legacyItems = decodeSavedMediaItems(preferences[savedMediaItemsKey].orEmpty())
+            savedLists = emptyMap()
+            savedTypes = emptyMap()
+            savedMediaItems = emptyMap()
+            legacyLists.forEach { (profileName, entries) ->
+                entries.forEach { storedKey ->
+                    val type = legacyTypes[profileName]?.get(storedKey)
+                        ?: storedKey.substringBefore(':').takeIf { it in listOf("Movies", "Shows") }
+                        ?: "Movies"
+                    val item = legacyItems[profileName]?.get(storedKey)
+                    val key = when {
+                        item != null -> mediaKey(item)
+                        storedKey.startsWith("legacy:") || storedKey.startsWith("Movies:") || storedKey.startsWith("Shows:") -> storedKey
+                        else -> legacyKey(type, storedKey)
+                    }
+                    savedLists = savedLists + (profileName to (savedLists[profileName].orEmpty() + key).distinct())
+                    savedTypes = savedTypes + (profileName to (savedTypes[profileName].orEmpty() + (key to type)))
+                    if (item != null) {
+                        savedMediaItems = savedMediaItems + (profileName to (savedMediaItems[profileName].orEmpty() + (key to item)))
+                    }
+                }
+            }
             playbackProgressMap = decodePlaybackProgress(preferences[playbackProgressKey].orEmpty())
             isLoaded = true
+            if (legacyLists.isNotEmpty()) persist(context)
         }
     }
 
@@ -152,30 +174,27 @@ object RexomiProfiles {
     }
 
     fun savedTitles(profileName: String = activeProfile.name): List<String> =
-        savedLists[profileName].orEmpty()
+        savedKeys(profileName).map { key -> savedTitle(key, profileName) }
 
-    fun savedType(title: String, profileName: String = activeProfile.name): String =
-        savedTypes[profileName]?.get(title) ?: "Movies"
+    fun savedTitle(key: String, profileName: String = activeProfile.name): String =
+        savedMediaItem(key, profileName)?.title ?: legacyTitle(key)
 
-    fun savedMediaItem(title: String, profileName: String = activeProfile.name): MediaItem? =
-        savedMediaItems[profileName]?.get(title)
+    fun savedKeys(profileName: String = activeProfile.name): List<String> = savedLists[profileName].orEmpty()
+
+    fun savedType(key: String, profileName: String = activeProfile.name): String =
+        savedTypes[profileName]?.get(key) ?: key.substringBefore(':').takeIf { it in listOf("Movies", "Shows") } ?: "Movies"
+
+    fun savedMediaItem(key: String, profileName: String = activeProfile.name): MediaItem? =
+        savedMediaItems[profileName]?.get(key)
 
     fun savedItemsForDisplay(profileName: String = activeProfile.name): List<MediaItem> =
-        savedTitles(profileName).map { title ->
-            savedMediaItem(title, profileName) ?: MediaItem(
-                id = title,
-                title = title,
-                overview = "",
-                posterUrl = null,
-                backdropUrl = null,
-                rating = 0.0,
-                releaseYear = "",
-                mediaType = savedType(title, profileName),
-            )
-        }
+        savedKeys(profileName).mapNotNull { savedMediaItem(it, profileName) }
 
     fun isSaved(title: String, profileName: String = activeProfile.name): Boolean =
         title in savedTitles(profileName)
+
+    fun isSaved(item: MediaItem, profileName: String = activeProfile.name): Boolean =
+        mediaKey(item) in savedKeys(profileName)
 
     suspend fun toggleSavedTitle(
         context: Context,
@@ -184,30 +203,39 @@ object RexomiProfiles {
         type: String = "Movies",
         mediaItem: MediaItem? = null,
     ): Boolean = mutex.withLock {
-        val current = savedTitles(profileName)
-        val updated = if (title in current) current - title else current + title
+        val key = mediaItem?.let(::mediaKey) ?: legacyKey(type, title)
+        val current = savedKeys(profileName)
+        val updated = if (key in current) current - key else current + key
         val updatedTypes = savedTypes[profileName].orEmpty().toMutableMap()
-        if (title in updated) updatedTypes[title] = type else updatedTypes.remove(title)
+        if (key in updated) updatedTypes[key] = type else updatedTypes.remove(key)
         val updatedMediaItems = savedMediaItems[profileName].orEmpty().toMutableMap()
-        if (title in updated) {
-            mediaItem?.let { updatedMediaItems[title] = it }
+        if (key in updated) {
+            mediaItem?.let { updatedMediaItems[key] = it }
         } else {
-            updatedMediaItems.remove(title)
+            updatedMediaItems.remove(key)
         }
         savedLists = savedLists + (profileName to updated)
         savedTypes = savedTypes + (profileName to updatedTypes)
         savedMediaItems = savedMediaItems + (profileName to updatedMediaItems)
         persist(context)
-        title in updated
+        key in updated
     }
 
-    suspend fun cacheSavedMediaItem(context: Context, profileName: String, item: MediaItem) = mutex.withLock {
-        if (item.title !in savedTitles(profileName)) return@withLock
+    suspend fun cacheSavedMediaItem(context: Context, profileName: String, key: String, item: MediaItem) = mutex.withLock {
+        if (key !in savedKeys(profileName)) return@withLock
+        val stableKey = mediaKey(item)
+        savedLists = savedLists + (profileName to savedKeys(profileName).map { if (it == key) stableKey else it }.distinct())
+        val updatedTypes = savedTypes[profileName].orEmpty().toMutableMap().apply { remove(key); put(stableKey, item.mediaType) }
         savedMediaItems = savedMediaItems + (
-            profileName to savedMediaItems[profileName].orEmpty() + (item.title to item)
+            profileName to savedMediaItems[profileName].orEmpty().toMutableMap().apply { remove(key); put(stableKey, item) }
         )
+        savedTypes = savedTypes + (profileName to updatedTypes)
         persist(context)
     }
+
+    private fun mediaKey(item: MediaItem) = "${item.mediaType}:${item.id}"
+    private fun legacyKey(type: String, title: String) = "legacy:$type:$title"
+    private fun legacyTitle(key: String) = if (key.startsWith("legacy:")) key.substringAfter("legacy:").substringAfter(':') else key.substringAfter(':', key)
 
     suspend fun savePlaybackProgress(
         context: Context,

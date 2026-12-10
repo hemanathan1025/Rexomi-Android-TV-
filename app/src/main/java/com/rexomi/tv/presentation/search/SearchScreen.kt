@@ -72,6 +72,8 @@ fun SearchScreen(
     val homeState by tmdbViewModel.homeState.collectAsStateWithLifecycle()
     val popularMovies by tmdbViewModel.popularMovies.collectAsStateWithLifecycle()
     val popularTv by tmdbViewModel.popularTv.collectAsStateWithLifecycle()
+    val movieGenres by tmdbViewModel.genres.collectAsStateWithLifecycle()
+    val tvGenres by tmdbViewModel.tvGenres.collectAsStateWithLifecycle()
     val allItems = remember(query, searchResults, popularMovies, popularTv) {
         (if (query.isBlank()) popularMovies + popularTv else searchResults).distinctBy { "${it.mediaType}:${it.id}" }
     }
@@ -80,7 +82,12 @@ fun SearchScreen(
     }
     val filteredItems = filterCatalogItems(allItems, filters, categoriesById)
         .filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) }
-    val genres = allItems.flatMap(MediaItem::genres).distinct().sorted()
+    val movieGenreNames = movieGenres.toMap()
+    val tvGenreNames = tvGenres.toMap()
+    val genres = allItems.flatMap { item ->
+        val names = if (item.mediaType == "Shows") tvGenreNames else movieGenreNames
+        item.genres + item.genreIds.mapNotNull(names::get)
+    }.distinct().sorted()
     val firstKey = remember { FocusRequester() }
     val filterFocus = remember { FocusRequester() }
     val firstPoster = remember { FocusRequester() }

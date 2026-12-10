@@ -95,4 +95,9 @@ interface TmdbApiService {
     suspend fun discoverMoviesByGenre(
         @Query("with_genres") genreId: Int
     ): TmdbResponse<TmdbMovieDto>
+
+    @GET("discover/tv")
+    suspend fun discoverTvByGenre(
+        @Query("with_genres") genreId: Int
+    ): TmdbResponse<TmdbMovieDto>
 }

@@ -41,6 +41,7 @@ fun PopularContentScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandl
     val tmdbViewModel: TmdbViewModel = viewModel()
     val homeState by tmdbViewModel.homeState.collectAsStateWithLifecycle()
     val popularTv by tmdbViewModel.popularTv.collectAsStateWithLifecycle()
+    val tvGenres by tmdbViewModel.tvGenres.collectAsStateWithLifecycle()
     val homeData = (homeState as? UiState.Success<HomeData>)?.data
     val homeError = homeState as? UiState.Error
     val operationError by tmdbViewModel.operationError.collectAsStateWithLifecycle()
@@ -53,7 +54,7 @@ fun PopularContentScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandl
         operationError?.let { error ->
             onError(error.message, error.isNetworkError) {
                 tmdbViewModel.loadHomeData()
-                tmdbViewModel.loadGenres()
+                tmdbViewModel.loadTvGenres()
             }
         }
     }
@@ -75,7 +76,10 @@ fun PopularContentScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandl
             }
         }
     }
-    val genres = allShows.flatMap(MediaItem::genres).distinct().sorted()
+    val genreNamesById = tvGenres.toMap()
+    val genres = allShows.flatMap { item ->
+        item.genres + item.genreIds.mapNotNull(genreNamesById::get)
+    }.distinct().sorted()
     val filteredShows = filterCatalogItems(allShows, filters, categoriesById)
     val loading = homeState is UiState.Loading && allShows.isEmpty()
 
