@@ -2,7 +2,7 @@
 
 RexomiTV is a landscape Android TV application for discovering movies and television shows through TMDB, organizing local profiles and watchlists, and playing reference video with Android Media3. The experience is designed for a TV remote and D-pad, with dark styling and a focus-driven side navigation rail.
 
-> **Project status:** the app has working source implementations for its main browsing, profile, discovery, and playback flows. See [the project status and verification report](docs/PROJECT_STATUS.md) for what was checked, what remains unverified, and the next steps. No claim of a physical-device test is made.
+> **Project status:** the app has working source implementations for its main browsing, profile, discovery, and playback flows. for what was checked, what remains unverified, and the next steps. No claim of a physical-device test is made.
 
 ## Screenshots
 
