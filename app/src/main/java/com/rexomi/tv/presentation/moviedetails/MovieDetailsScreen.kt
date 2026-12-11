@@ -97,7 +97,8 @@ fun MovieDetailsScreen(
     val playbackContentId = "movie:${item?.id ?: movieId}"
     val canContinue = RexomiProfiles.continueWatchingList().any { it.contentId == playbackContentId }
     val genresStr = item?.genres?.joinToString("  •  ")?.uppercase().orEmpty()
-    val meta = listOf(genresStr, item?.rating?.let { "★ ${String.format("%.1f", it)}" }, item?.releaseYear, item?.durationOrMeta)
+    val meta = listOf(genresStr, item?.rating?.let { "★ ${String.format("%.1f", it)}" }, item?.releaseYear, item?.durationOrMeta,
+        detailsState?.status, detailsState?.originalLanguage?.uppercase()?.takeIf(String::isNotBlank))
         .filterNotNull().filter(String::isNotBlank).joinToString("  •  ")
     val overview = item?.overview.orEmpty()
 
@@ -151,6 +152,16 @@ fun MovieDetailsScreen(
                     Text(meta, color = RexomiColors.Primary, fontSize = 14.sp)
                     Spacer(Modifier.height(12.dp))
                     Text(overview, color = RexomiColors.Primary, fontSize = 16.sp, lineHeight = 22.sp, maxLines = 2)
+                    val companyNames = detailsState?.production.orEmpty().joinToString(" • ")
+                    val countryNames = detailsState?.countries.orEmpty().joinToString(" • ")
+                    val finance = listOfNotNull(
+                        detailsState?.budget?.takeIf { it > 0 }?.let { "Budget: $${it}" },
+                        detailsState?.revenue?.takeIf { it > 0 }?.let { "Revenue: $${it}" },
+                    ).joinToString("  •  ")
+                    listOf(companyNames, countryNames, finance).filter(String::isNotBlank).forEach { detail ->
+                        Spacer(Modifier.height(5.dp))
+                        Text(detail, color = RexomiColors.Primary, fontSize = 12.sp, maxLines = 1)
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvActionButton(

@@ -18,6 +18,7 @@ import com.rexomi.tv.presentation.createprofile.CreateProfileScreen
 import com.rexomi.tv.presentation.emptyresults.EmptyResultsScreen
 import com.rexomi.tv.presentation.error.ErrorScreen
 import com.rexomi.tv.presentation.genres.GenresScreen
+import com.rexomi.tv.presentation.genres.GenreResultsScreen
 import com.rexomi.tv.presentation.filters.FiltersScreen
 import com.rexomi.tv.presentation.home.HomeScreen
 import com.rexomi.tv.presentation.latestmovies.LatestMoviesScreen
@@ -77,10 +78,18 @@ fun AppNavigation() {
     )
     val navigateTo: (String) -> Unit = { route ->
         if (route in topLevelRoutes) {
-            navController.navigate(route) {
-                popUpTo(ScreenRoutes.Home) { saveState = true }
-                launchSingleTop = true
-                restoreState = true
+            if (navController.currentDestination?.route != route) {
+                if (route == ScreenRoutes.Home) {
+                    if (!navController.popBackStack(ScreenRoutes.Home, inclusive = false)) {
+                        navController.navigate(ScreenRoutes.Home) { launchSingleTop = true }
+                    }
+                } else {
+                    navController.navigate(route) {
+                        popUpTo(ScreenRoutes.Home) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
             }
         } else {
             navController.navigate(route)
@@ -276,6 +285,21 @@ fun AppNavigation() {
                 onNavigate = { route ->
                     navigateTo(route)
                 },
+                onError = reportError,
+            )
+        }
+
+        composable(
+            route = "${ScreenRoutes.GenreResults}?genreId={genreId}&genreName={genreName}",
+            arguments = listOf(
+                androidx.navigation.navArgument("genreId") { type = androidx.navigation.NavType.IntType },
+                androidx.navigation.navArgument("genreName") { defaultValue = "" },
+            ),
+        ) { backStackEntry ->
+            GenreResultsScreen(
+                genreId = backStackEntry.arguments?.getInt("genreId") ?: 0,
+                genreName = backStackEntry.arguments?.getString("genreName").orEmpty(),
+                onNavigate = navigateTo,
                 onError = reportError,
             )
         }

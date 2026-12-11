@@ -124,6 +124,9 @@ fun HomeScreen(
     val homeTabTargets = mapOf(
         "Home" to homeEntryFocus,
     )
+    LaunchedEffect(homeEntryFocus) {
+        homeEntryFocus.requestFocus()
+    }
     val handleNavigation: (String) -> Unit = { route ->
         when (route) {
             ScreenRoutes.Home -> homeEntryFocus.requestFocus()
@@ -134,6 +137,7 @@ fun HomeScreen(
     BrowseFrame(
         selectedTab = "Home",
         onNavigate = handleNavigation,
+        focusSelectedTab = false,
         contentEntryFocusRequester = homeEntryFocus,
         tabContentFocusRequesters = homeTabTargets,
     ) { headerFocusRequester ->
@@ -330,7 +334,9 @@ fun HomeScreen(
                 itemDownFocusRequesters = rowFocus[11],
                 headerFocusRequester = headerFocusRequester,
                 onSectionFocused = {},
-                onGenreClick = { onNavigate(ScreenRoutes.Genres) },
+                onGenreClick = { genreId, genreName ->
+                    onNavigate(ScreenRoutes.genreResults(genreId, genreName))
+                },
             )
             PosterRail(
                 title = "Recommendations",
@@ -649,7 +655,7 @@ private fun GenreSection(
     itemDownFocusRequesters: List<FocusRequester>,
     headerFocusRequester: FocusRequester?,
     onSectionFocused: () -> Unit,
-    onGenreClick: (String) -> Unit,
+    onGenreClick: (Int, String) -> Unit,
 ) {
     Column {
         Text("Genres", color = RexomiColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -664,7 +670,7 @@ private fun GenreSection(
                     downFocusRequester = focusTarget(itemDownFocusRequesters, index),
                     leftFocusRequester = if (index == 0) headerFocusRequester else null,
                     onFocused = onSectionFocused,
-                    onClick = { onGenreClick(genre) },
+                    onClick = { onGenreClick(genreId, genre) },
                 )
             }
         }

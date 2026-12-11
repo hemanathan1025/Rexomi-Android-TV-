@@ -19,9 +19,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.focus.focusRequester
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Text
@@ -33,6 +35,58 @@ import com.rexomi.tv.presentation.browse.GenreTile
 import com.rexomi.tv.presentation.browse.PosterRail
 import com.rexomi.tv.presentation.browse.StaticPill
 import com.rexomi.tv.presentation.viewmodel.TmdbViewModel
+
+@Composable
+fun GenreResultsScreen(
+    genreId: Int,
+    genreName: String,
+    onNavigate: (String) -> Unit,
+    onError: ScreenErrorHandler = { _, _, _ -> },
+) {
+    val tmdbViewModel: TmdbViewModel = viewModel()
+    val movies by tmdbViewModel.genreMovies.collectAsStateWithLifecycle()
+    val operationError by tmdbViewModel.operationError.collectAsStateWithLifecycle()
+    val firstMovieFocus = remember { FocusRequester() }
+
+    LaunchedEffect(genreId) {
+        if (genreId > 0) tmdbViewModel.loadMoviesForGenre(genreId)
+    }
+    LaunchedEffect(operationError?.message) {
+        operationError?.let { error ->
+            onError(error.message, error.isNetworkError) {
+                tmdbViewModel.loadMoviesForGenre(genreId)
+            }
+        }
+    }
+    LaunchedEffect(movies) {
+        if (movies.isNotEmpty()) firstMovieFocus.requestFocus()
+    }
+
+    BrowseFrame(
+        selectedTab = "Home",
+        onNavigate = onNavigate,
+        focusSelectedTab = false,
+        contentEntryFocusRequester = firstMovieFocus,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        ) {
+            Text(genreName, color = RexomiColors.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(18.dp))
+            PosterRail(
+                title = "$genreName Movies",
+                mediaItems = movies,
+                posterHeight = 150.dp,
+                firstItemFocusRequester = firstMovieFocus,
+                firstItemLeftFocusRequester = null,
+            ) { index ->
+                movies.getOrNull(index)?.let { item ->
+                    onNavigate("${ScreenRoutes.MovieDetails}?id=${item.id}")
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun GenresScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = { _, _, _ -> }) {
@@ -72,7 +126,7 @@ fun GenresScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = { _
 
     val activeGenreName = activeGenres.firstOrNull { it.first == selectedGenreId }?.second.orEmpty()
 
-    BrowseFrame(selectedTab = "Movies", onNavigate = onNavigate) {
+    BrowseFrame(selectedTab = "Home", onNavigate = onNavigate) {
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         ) {

@@ -5,6 +5,7 @@ import com.rexomi.tv.data.model.CastMember
 import com.rexomi.tv.data.model.Episode
 import com.rexomi.tv.data.model.MediaDetails
 import com.rexomi.tv.data.model.MediaItem
+import com.rexomi.tv.data.model.SeasonSummary
 import com.rexomi.tv.data.remote.api.TmdbApiService
 import com.rexomi.tv.data.remote.api.TmdbClient
 import com.rexomi.tv.data.remote.model.TmdbMovieDetailsDto
@@ -113,7 +114,13 @@ class MovieRepositoryImpl(
             mediaItem = item,
             tagline = details.tagline.orEmpty(),
             cast = castList,
-            recommendations = recList
+            recommendations = recList,
+            status = details.status.orEmpty(),
+            originalLanguage = details.originalLanguage.orEmpty(),
+            production = details.productionCompanies.orEmpty().map { it.name },
+            countries = details.productionCountries.orEmpty().map { it.name },
+            budget = details.budget ?: 0L,
+            revenue = details.revenue ?: 0L
         )
     }.onFailure { Log.e(TAG, "getFullMovieDetails error for $movieId: ${it.message}", it) }
 
@@ -152,7 +159,22 @@ class MovieRepositoryImpl(
             cast = castList,
             recommendations = recList,
             seasonsCount = (details.numberOfSeasons ?: 1).coerceAtLeast(1),
-            episodes = epList
+            episodes = epList,
+            status = details.status.orEmpty(),
+            originalLanguage = details.originalLanguage.orEmpty(),
+            lastAirDate = details.lastAirDate.orEmpty(),
+            episodeCount = details.numberOfEpisodes ?: 0,
+            episodeRuntime = details.episodeRunTime.orEmpty(),
+            production = (details.networks.orEmpty() + details.productionCompanies.orEmpty()).distinctBy { it.id }.map { it.name },
+            seasons = details.seasons.orEmpty().map { season ->
+                SeasonSummary(
+                    number = season.seasonNumber,
+                    name = season.name.orEmpty(),
+                    episodeCount = season.episodeCount ?: 0,
+                    airDate = season.airDate.orEmpty()
+                )
+            },
+            countries = details.originCountries.orEmpty()
         )
     }.onFailure { Log.e(TAG, "getFullTvDetails error for $seriesId: ${it.message}", it) }
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -21,10 +22,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -54,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.tv.material3.Text
+import com.rexomi.tv.R
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import androidx.compose.runtime.key
@@ -61,6 +67,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import com.rexomi.tv.data.model.MediaItem
 import com.rexomi.tv.components.controls.SpotlightLoader
+import com.rexomi.tv.components.controls.NavigationItem
 import com.rexomi.tv.core.navigation.ScreenRoutes
 import com.rexomi.tv.core.profile.RexomiProfiles
 import com.rexomi.tv.core.profile.ProfileAvatar
@@ -73,6 +80,14 @@ private val tabs = listOf(
     "Movies" to ScreenRoutes.LatestMovies,
     "Shows" to ScreenRoutes.PopularContent,
     "My List" to ScreenRoutes.MyList,
+)
+
+private val tabIcons = mapOf(
+    "Home" to "⌂",
+    "Search" to "⌕",
+    "Movies" to "▣",
+    "Shows" to "▤",
+    "My List" to "＋",
 )
 
 @Composable
@@ -89,29 +104,74 @@ internal fun BrowseFrame(
         (tabs.map { it.first } + "Profile").associateWith { FocusRequester() }
     }
     val selectedRequester = focusRequesters[selectedTab]
+    var drawerHasFocus by remember { mutableStateOf(false) }
+    val drawerWidth by animateDpAsState(
+        targetValue = if (drawerHasFocus) 244.dp else 78.dp,
+        animationSpec = tween(durationMillis = 220),
+        label = "sidebarWidth",
+    )
     LaunchedEffect(selectedTab, focusSelectedTab) {
         if (focusSelectedTab) selectedRequester?.requestFocus()
     }
 
-    Row(
+    Box(
         modifier = Modifier.fillMaxSize().background(RexomiColors.Background),
     ) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            Spacer(Modifier.width(78.dp).fillMaxHeight())
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(start = 24.dp, end = 28.dp, top = 20.dp, bottom = 20.dp)
+                    .focusProperties {
+                        if (selectedRequester != null) left = selectedRequester
+                    },
+            ) {
+                content(selectedRequester)
+            }
+        }
+
         Column(
             modifier = Modifier
-                .width(166.dp)
+                .align(androidx.compose.ui.Alignment.TopStart)
+                .width(drawerWidth)
                 .fillMaxHeight()
-                .background(RexomiColors.Surface1.copy(alpha = 0.62f))
-                .padding(start = 14.dp, end = 12.dp, top = 20.dp, bottom = 18.dp),
+                .zIndex(1f)
+                .shadow(if (drawerHasFocus) 18.dp else 0.dp, RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp))
+                .background(RexomiColors.Surface1.copy(alpha = if (drawerHasFocus) 1f else 0.72f), RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp))
+                .padding(start = 14.dp, end = 12.dp, top = 20.dp, bottom = 18.dp)
+                .onFocusChanged { drawerHasFocus = it.hasFocus }
+                .focusGroup(),
         ) {
-            Text("Rexomi", modifier = Modifier.padding(start = 10.dp), color = RexomiColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(32.dp))
-            tabs.forEachIndexed { index, (label, route) ->
-                val active = label == selectedTab
-                var focused by remember { mutableStateOf(false) }
-                val shape = RoundedCornerShape(14.dp)
-                val entryFocus = tabContentFocusRequesters[label]
-                    ?: if (label == selectedTab) contentEntryFocusRequester else null
                 Box(
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    contentAlignment = if (drawerHasFocus) androidx.compose.ui.Alignment.CenterStart else androidx.compose.ui.Alignment.Center,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = if (drawerHasFocus) 10.dp else 0.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.rexomi_logo_mark),
+                            contentDescription = "Rexomi logo",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(if (drawerHasFocus) 32.dp else 34.dp),
+                        )
+                        if (drawerHasFocus) {
+                            Text("Rexomi", color = RexomiColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(32.dp))
+                tabs.forEachIndexed { index, (label, route) ->
+                    val active = label == selectedTab
+                    var focused by remember { mutableStateOf(false) }
+                    val shape = RoundedCornerShape(14.dp)
+                    val entryFocus = tabContentFocusRequesters[label]
+                        ?: if (label == selectedTab) contentEntryFocusRequester else null
+                    Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 3.dp)
@@ -125,6 +185,10 @@ internal fun BrowseFrame(
                         }
                         .onFocusChanged {
                             focused = it.isFocused
+                            if (it.isFocused) drawerHasFocus = true
+                            // Keep focus on the already-selected sidebar item when returning
+                            // from content. Re-triggering navigation for the active route can
+                            // immediately request content focus again (notably on Home).
                             if (it.isFocused && !active) onNavigate(route)
                         }
                         .clip(shape)
@@ -132,17 +196,17 @@ internal fun BrowseFrame(
                         .then(if (focused) Modifier.border(2.dp, RexomiColors.FocusRing, shape) else Modifier)
                         .clickable { onNavigate(route) }
                         .focusable()
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = 12.dp),
                     contentAlignment = androidx.compose.ui.Alignment.CenterStart,
-                ) {
-                    Text(label, color = if (active || focused) RexomiColors.Background else RexomiColors.Text, fontSize = 14.sp, fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Medium)
+                    ) {
+                        NavigationItem(tabIcons[label].orEmpty(), label, active, focused, expanded = drawerHasFocus)
+                    }
                 }
-            }
-            Spacer(Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
 
-            var profileFocused by remember { mutableStateOf(false) }
-            val activeProfile = RexomiProfiles.activeProfile
-            Row(
+                var profileFocused by remember { mutableStateOf(false) }
+                val activeProfile = RexomiProfiles.activeProfile
+                Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequesters.getValue("Profile"))
@@ -151,7 +215,10 @@ internal fun BrowseFrame(
                         left = focusRequesters.getValue(tabs.last().first)
                         if (contentEntryFocusRequester != null) right = contentEntryFocusRequester
                     }
-                    .onFocusChanged { profileFocused = it.isFocused }
+                    .onFocusChanged {
+                        profileFocused = it.isFocused
+                        if (it.isFocused) drawerHasFocus = true
+                    }
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (profileFocused) RexomiColors.Accent else Color.Transparent)
                     .then(if (profileFocused) Modifier.border(2.dp, RexomiColors.FocusRing, RoundedCornerShape(14.dp)) else Modifier)
@@ -164,20 +231,8 @@ internal fun BrowseFrame(
                 Box(Modifier.size(32.dp).background(RexomiColors.Surface1, CircleShape), contentAlignment = androidx.compose.ui.Alignment.Center) {
                     ProfileAvatar(activeProfile.avatarStyle, activeProfile.avatarSeed, Modifier.size(32.dp).clip(CircleShape))
                 }
-                Text(activeProfile.name, color = if (profileFocused) RexomiColors.Background else RexomiColors.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(start = 24.dp, end = 28.dp, top = 20.dp, bottom = 20.dp)
-                .focusProperties {
-                    if (selectedRequester != null) left = selectedRequester
-                },
-        ) {
-            content(selectedRequester)
+                if (drawerHasFocus) Text(activeProfile.name, color = if (profileFocused) RexomiColors.Background else RexomiColors.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
         }
     }
 }

@@ -16,6 +16,7 @@ object ScreenRoutes {
     const val PopularContent = "popular-content"
     const val MovieDetails = "movie-details"
     const val Genres = "genres"
+    const val GenreResults = "genre-results"
     const val Filters = "filters"
     const val MyList = "my-list"
     const val AudioSubtitles = "audio-subtitles"
@@ -26,6 +27,9 @@ object ScreenRoutes {
 
     fun player(contentId: String, title: String): String =
         "$Player?contentId=${Uri.encode(contentId)}&title=${Uri.encode(title)}"
+
+    fun genreResults(genreId: Int, genreName: String): String =
+        "$GenreResults?genreId=$genreId&genreName=${Uri.encode(genreName)}"
 }
 
 typealias ScreenErrorHandler = (message: String, isNetworkError: Boolean, retry: () -> Unit) -> Unit

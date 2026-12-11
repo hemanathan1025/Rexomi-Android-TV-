@@ -204,7 +204,7 @@ private fun SearchKeyboardPanel(
 
     Column(modifier.verticalScroll(rememberScrollState())) {
         Text(
-            text = if (query.isBlank()) "Search movies and shows..." else query,
+            text = if (query.isBlank()) "Search movies and shows...  │" else "$query│",
             modifier = Modifier.fillMaxWidth().background(RexomiColors.Surface1, RoundedCornerShape(10.dp)).padding(16.dp),
             color = RexomiColors.Text,
             fontSize = 20.sp,

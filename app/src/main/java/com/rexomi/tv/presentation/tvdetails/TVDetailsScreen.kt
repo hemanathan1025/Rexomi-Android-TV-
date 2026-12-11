@@ -108,10 +108,18 @@ fun TVDetailsScreen(
     val canContinue = RexomiProfiles.continueWatchingList().any { it.contentId == playbackContentId }
     val genresStr = item?.genres?.joinToString("  •  ")?.uppercase().orEmpty()
     val meta = listOf(genresStr, item?.durationOrMeta).filterNotNull().filter(String::isNotBlank).joinToString("  •  ")
-    val subMeta = listOf(item?.rating?.let { "★ ${String.format("%.1f", it)}" }, item?.releaseYear)
+    val subMeta = listOf(item?.rating?.let { "★ ${String.format("%.1f", it)}" }, item?.releaseYear,
+        detailsState?.status, detailsState?.originalLanguage?.uppercase()?.takeIf(String::isNotBlank),
+        detailsState?.let { if (it.episodeCount > 0) "${it.episodeCount} episodes" else null },
+        detailsState?.lastAirDate?.takeIf(String::isNotBlank)?.let { "Last aired $it" })
         .filterNotNull().filter(String::isNotBlank).joinToString("  •  ")
     val overview = item?.overview.orEmpty()
-    val totalSeasons = (detailsState?.seasonsCount ?: 0).coerceIn(0, 10)
+    val seasonOptions = detailsState?.seasons.orEmpty()
+        .filter { it.number > 0 }
+        .sortedBy { it.number }
+        .ifEmpty { (1..(detailsState?.seasonsCount ?: 0).coerceAtLeast(0)).map { number ->
+            com.rexomi.tv.data.model.SeasonSummary(number, "Season $number", 0)
+        } }
 
     TvPage {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -134,6 +142,12 @@ fun TVDetailsScreen(
                     Text(subMeta, color = RexomiColors.Primary, fontSize = 15.sp)
                     Spacer(Modifier.height(14.dp))
                     Text(overview, color = RexomiColors.Primary, fontSize = 16.sp, lineHeight = 22.sp, maxLines = 2)
+                    val productionNames = detailsState?.production.orEmpty().joinToString(" • ")
+                    val originCountries = detailsState?.countries.orEmpty().joinToString(" • ")
+                    listOf(productionNames, originCountries).filter(String::isNotBlank).forEach { detail ->
+                        Spacer(Modifier.height(5.dp))
+                        Text(detail, color = RexomiColors.Primary, fontSize = 12.sp, maxLines = 1)
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvActionButton(
@@ -192,8 +206,11 @@ fun TVDetailsScreen(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        (1..totalSeasons).forEach { n ->
-                            TvChoice("S$n", season == n) { season = n }
+                        seasonOptions.forEach { seasonOption ->
+                            val label = if (seasonOption.episodeCount > 0) {
+                                "S${seasonOption.number} · ${seasonOption.episodeCount}"
+                            } else "S${seasonOption.number}"
+                            TvChoice(label, season == seasonOption.number) { season = seasonOption.number }
                         }
                     }
                     Spacer(Modifier.height(14.dp))
