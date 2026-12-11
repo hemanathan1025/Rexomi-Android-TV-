@@ -1,47 +1,85 @@
 # RexomiTV
 
-RexomiTV is an Android TV app for browsing TMDB movie and television metadata, using local profiles and watchlists, and playing video with Android Media3. The app is built with Kotlin, Jetpack Compose for TV, Retrofit/OkHttp, Coil, DataStore, and Media3 ExoPlayer.
+RexomiTV is a landscape Android TV application for discovering movies and television shows through TMDB, organizing local profiles and watchlists, and playing reference video with Android Media3. The experience is designed for a TV remote and D-pad, with dark styling and a focus-driven side navigation rail.
 
-## Current features
+> **Project status:** the app has working source implementations for its main browsing, profile, discovery, and playback flows. See [the project status and verification report](docs/PROJECT_STATUS.md) for what was checked, what remains unverified, and the next steps. No claim of a physical-device test is made.
 
-- TMDB-backed home rails, trending, popular and latest content, search, genres, movie and TV details, cast, recommendations, seasons, and episodes.
-- Local profiles with profile-specific saved titles and viewing progress.
-- TV-oriented D-pad focus and navigation, dark styling, loading/error/empty states, and retry actions.
-- Native Media3 playback using the Samplelib 30-second MP4 as the reference test source.
+## Screenshots
 
-Content availability and individual metadata fields depend on TMDB responses. Episode runtimes are omitted when TMDB does not provide them. The sample video is a playback test stream; the app does not include licensed streams for TMDB titles.
+These are captures of the running Android TV emulator, not the Figma reference:
+
+![RexomiTV Home screen](docs/screenshots/home.png)
+
+The emulator showed live TMDB titles and artwork during capture. Open the other verified screens:
+
+- [Profile selection](docs/screenshots/profile-selection.png)
+- [Movies](docs/screenshots/movies.png)
+- [Shows](docs/screenshots/shows.png)
+- [Search](docs/screenshots/search.png)
+- [My List](docs/screenshots/my-list.png)
+- [Movie details](docs/screenshots/movie-details.png)
+- [TV details with season episodes](docs/screenshots/tv-details.png)
+- [Native player with the Samplelib video](docs/screenshots/player.png)
+- [D-pad focus on the side navigation](docs/screenshots/side-navigation.png)
+
+`figma-UI.png` is a design reference, not a screenshot of the running app.
+
+## Features
+
+- Home with a featured title, Continue Watching, Top Rated, Trending, Latest Movies, Popular Movies and TV, upcoming movies, genres, recommendations, and profile-specific My List sections.
+- Separate Movies, Shows, Search, and My List destinations in the TV side navigation.
+- TMDB-backed trending, popular, latest, upcoming, top-rated, on-the-air, airing-today, genre, search, details, cast, recommendations, seasons, and episode data.
+- Movie and TV detail screens with metadata, artwork, cast, recommendations, and Play / My List actions.
+- Local profiles with profile-specific watchlists and playback progress stored on device. Profiles do not require an account.
+- Native Media3 / ExoPlayer playback of `https://samplelib.com/mp4/sample-30s.mp4` as the reference stream, with transport controls, seeking, resume progress, and audio/subtitle track menus where the media provides tracks.
+- TV-focused D-pad navigation, focus states, loading, empty, retry, and error UI; dark theme throughout.
+
+TMDB provides metadata and artwork. It does not provide licensed playback streams for the titles returned by the API. The Samplelib MP4 is a test stream and is not associated with a movie or show in TMDB.
+
+## Technology
+
+- Kotlin and Jetpack Compose for TV
+- AndroidX Navigation Compose and Lifecycle
+- Retrofit, OkHttp, and Gson for TMDB requests
+- Coil for TMDB images
+- Preferences DataStore for local profiles, watchlists, and viewing progress
+- AndroidX Media3 ExoPlayer and PlayerView for native playback
+- Gradle Kotlin DSL; Android SDK Platform 36; Java/Kotlin bytecode target 17
 
 ## Requirements
 
-- Android Studio with Android SDK Platform 36 and platform-tools installed.
-- JDK 21 (Android Studio's bundled JBR is suitable when it is version 21).
-- A TMDB API credential for development.
+- Android Studio with Android SDK Platform 36 and Android SDK Platform-Tools
+- JDK 21 (Android Studio's bundled JBR is suitable if it is version 21)
+- A TMDB API credential for development builds
+- An Android TV emulator or Android TV device for the intended remote experience
 
-## TMDB setup
+The application declares Android API 23 as its minimum SDK and API 35 as its target SDK.
+
+## Configure TMDB
 
 1. Create a TMDB API credential through your TMDB account.
-2. In the project root, create or edit the ignored `local.properties` file.
-3. Add one of these properties (do not commit the credential):
+2. In the project root, create or edit `local.properties`. This file is ignored by Git.
+3. Add either a v4 read access token or a v3 API key:
 
 ```properties
 TMDB_READ_ACCESS_TOKEN=your_v4_read_access_token
-# Or use a v3 API key instead:
+# Or use a v3 API key:
 # TMDB_API_KEY=your_v3_api_key
 ```
 
-4. Sync Gradle and rebuild the app.
+4. Sync Gradle, then build and run the app.
 
-The credential is inserted into the app's BuildConfig at build time. This keeps it out of source control, but it does **not** protect it in a distributed APK. A production release should call TMDB through a server-side proxy and keep the credential on that server. End users do not enter a key when installing a build configured by its developer.
+The Gradle configuration injects the credential into `BuildConfig` at build time. It is not checked into source control, so a developer-configured build does not ask the end user to enter a key. **A credential packaged in a client APK can still be extracted.** For public distribution, route requests through a backend and keep the credential server-side. Never commit `local.properties`, API keys, or access tokens.
 
 ## Build and install
 
 From PowerShell at the repository root:
 
 ```powershell
-& (Join-Path $PWD 'gradlew.bat') :app:assembleDebug
+& .\gradlew.bat :app:assembleDebug
 ```
 
-Connect an Android TV emulator or device with USB debugging/ADB enabled, then install and launch:
+Connect an emulator or device with ADB enabled and install the debug APK:
 
 ```powershell
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
@@ -50,20 +88,40 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 & $adb shell monkey -p com.rexomi.tv 1
 ```
 
-If the SDK is installed elsewhere, use that SDK's `platform-tools\adb.exe` path or configure `ANDROID_HOME` in the shell.
+If Android SDK is installed elsewhere, replace the ADB path with the SDK's `platform-tools\adb.exe`. In Android Studio, open this project, let Gradle sync, select an Android TV emulator, and run the `app` configuration.
 
-## Project structure
+## Use with a TV remote
 
-- `app/src/main/java/com/rexomi/tv/data`: TMDB API, models, repositories, and local profile storage.
-- `app/src/main/java/com/rexomi/tv/domain`: repository contracts.
-- `app/src/main/java/com/rexomi/tv/presentation`: Compose TV screens and the shared ViewModel.
-- `app/src/main/java/com/rexomi/tv/core`: app entry, navigation, profile utilities, and theme.
-- `gradle/libs.versions.toml`: dependency versions.
-- `figma-UI.png`: supplied design reference; it is not an application screenshot.
+- Move focus with the D-pad; press OK / Enter to activate focused content.
+- Use Left from content to reach the side navigation rail. On the rail, Up/Down selects a destination; OK opens it.
+- Use Back to return to the previous destination or close player overlays.
+- Movie and show cards open their respective details. Play starts the reference stream; My List saves the item for the active local profile.
+- Use the profile controls to switch or manage local profiles.
 
-## Verification and limitations
+Individual focus paths and restoration behavior are still being rechecked; see the status report before treating every route as fully verified.
 
-Build and emulator checks are performed from the current development checkout; device coverage depends on the connected emulator/device. The sample MP4 can demonstrate native playback controls, but cannot verify licensed movie playback, alternate audio tracks, or subtitle tracks for TMDB titles. Those features require media sources that provide the corresponding streams/tracks. The TMDB credential in a client app is extractable; use a backend proxy before public distribution.
+## Project layout
 
-This repository currently contains source and build configuration. It is not yet documented as a public GitHub release, and no captured application screenshots are included.
+```text
+app/src/main/java/com/rexomi/tv/
+  core/            App navigation, profile persistence, and theme
+  data/            TMDB API, DTOs, repository, and content models
+  domain/          Repository contracts
+  presentation/    TV screens and shared ViewModel
+  components/      Cards, controls, layouts, and profile avatars
+docs/
+  screenshots/       Captures from the running app
+```
 
+## Known limits and verification
+
+- The reference MP4 is not a licensed stream for TMDB titles. Actual playback availability for catalog movies and shows is outside this app's current data sources.
+- Audio and subtitle menus can only select tracks that exist in the loaded media. The Samplelib reference may not include alternate audio or subtitle tracks.
+- The emulator playback, main destination screens, profile chooser at cold start, and selected detail routes were verified. Fullscreen, seeking, all D-pad/focus paths, profile isolation, and every error classification still need additional checks.
+- No physical Android TV device was available for this verification.
+- The TMDB credential is extractable from a distributed APK; a server-side proxy is required before a public production release.
+- The public repository URL is configured as the Git remote, but public accessibility and the final assessment handoff are not verified by this documentation update.
+
+## TMDB attribution
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. See [TMDB's terms](https://www.themoviedb.org/terms-of-use) and [API documentation](https://developer.themoviedb.org/docs).
