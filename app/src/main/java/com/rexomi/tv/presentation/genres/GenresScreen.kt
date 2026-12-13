@@ -1,7 +1,6 @@
 package com.rexomi.tv.presentation.genres
 
 import androidx.compose.runtime.Composable
-<<<<<<< HEAD
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -175,11 +174,4 @@ fun GenresScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = { _
             }
         }
     }
-=======
-import com.rexomi.tv.core.common.ScreenPlaceholder
-
-@Composable
-fun GenresScreen() {
-    ScreenPlaceholder("Genres Screen")
->>>>>>> origin/master
 }

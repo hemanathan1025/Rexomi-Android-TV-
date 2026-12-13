@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 package com.rexomi.tv.presentation.home
 
 import androidx.compose.foundation.background
@@ -758,14 +757,3 @@ private fun GenreCard(
 
 private fun focusTarget(targets: List<FocusRequester>, index: Int): FocusRequester? =
     targets.getOrNull(index.coerceAtMost(targets.lastIndex))
-=======
-package com.rexomi.tv.presentation.home
-
-import androidx.compose.runtime.Composable
-import com.rexomi.tv.core.common.ScreenPlaceholder
-
-@Composable
-fun HomeScreen() {
-    ScreenPlaceholder("Home Screen")
-}
->>>>>>> origin/master

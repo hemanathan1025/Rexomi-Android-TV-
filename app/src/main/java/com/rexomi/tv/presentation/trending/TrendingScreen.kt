@@ -1,7 +1,6 @@
 package com.rexomi.tv.presentation.trending
 
 import androidx.compose.runtime.Composable
-<<<<<<< HEAD
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,11 +72,4 @@ fun TrendingScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = {
             }
         }
     }
-=======
-import com.rexomi.tv.core.common.ScreenPlaceholder
-
-@Composable
-fun TrendingScreen() {
-    ScreenPlaceholder("Trending Screen")
->>>>>>> origin/master
 }
