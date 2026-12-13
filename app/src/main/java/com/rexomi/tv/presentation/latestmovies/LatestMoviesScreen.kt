@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 package com.rexomi.tv.presentation.latestmovies
 
 import androidx.compose.foundation.focusGroup
@@ -152,3 +153,14 @@ fun LatestMoviesScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler
         }
     }
 }
+=======
+package com.rexomi.tv.presentation.latestmovies
+
+import androidx.compose.runtime.Composable
+import com.rexomi.tv.core.common.ScreenPlaceholder
+
+@Composable
+fun LatestMoviesScreen() {
+    ScreenPlaceholder("Latest Movies Screen")
+}
+>>>>>>> origin/master

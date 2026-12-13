@@ -1,5 +1,6 @@
 package com.rexomi.tv.presentation.mylist
 
+<<<<<<< HEAD
 import android.net.Uri
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -116,6 +117,14 @@ fun MyListScreen(onNavigate: (String) -> Unit) {
             }
         }
     }
+=======
+import androidx.compose.runtime.Composable
+import com.rexomi.tv.core.common.ScreenPlaceholder
+
+@Composable
+fun MyListScreen() {
+    ScreenPlaceholder("My List Screen")
+>>>>>>> origin/master
 }
 
 

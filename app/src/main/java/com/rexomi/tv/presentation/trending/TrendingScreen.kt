@@ -1,12 +1,7 @@
 package com.rexomi.tv.presentation.trending
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+<<<<<<< HEAD
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,4 +73,11 @@ fun TrendingScreen(onNavigate: (String) -> Unit, onError: ScreenErrorHandler = {
             }
         }
     }
+=======
+import com.rexomi.tv.core.common.ScreenPlaceholder
+
+@Composable
+fun TrendingScreen() {
+    ScreenPlaceholder("Trending Screen")
+>>>>>>> origin/master
 }
