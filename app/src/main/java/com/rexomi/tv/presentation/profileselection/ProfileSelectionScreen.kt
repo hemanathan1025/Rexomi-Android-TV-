@@ -1,5 +1,6 @@
 package com.rexomi.tv.presentation.profileselection
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,16 +8,17 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,85 +33,68 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.Text
-
-private data class TVProfile(
-    val id: Int,
-    val name: String,
-    val color: Color
-)
-
-private val profiles = listOf(
-    TVProfile(1, "Profile 1", Color(0xFF91A995)),
-    TVProfile(2, "Profile 2", Color(0xFF455D51)),
-    TVProfile(3, "Profile 3", Color(0xFF777B68))
-)
+import com.rexomi.tv.components.controls.TvPage
+import com.rexomi.tv.components.controls.TvTopBar
+import com.rexomi.tv.core.profile.ProfileAvatar
+import com.rexomi.tv.core.profile.RexomiProfile
+import com.rexomi.tv.core.profile.RexomiProfiles
+import com.rexomi.tv.core.theme.RexomiColors
 
 @Composable
 fun ProfileSelectionScreen(
-    onProfileSelected: (String) -> Unit = {},
-    onAddProfileClick: () -> Unit = {}
+    onSelectProfile: (RexomiProfile) -> Unit = {},
+    onAddProfile: () -> Unit = {},
+    onBack: () -> Unit = {},
 ) {
-    val firstProfileFocus = remember { FocusRequester() }
+    val firstProfile = remember { FocusRequester() }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(Unit) {
-        firstProfileFocus.requestFocus()
+    BackHandler(onBack = onBack)
+    LaunchedEffect(Unit) { firstProfile.requestFocus() }
+    DisposableEffect(lifecycleOwner, firstProfile) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) firstProfile.requestFocus()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF080A09)),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-
-            Text(
-                text = "Who's watching?",
-                color = Color.White,
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(48.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                profiles.forEachIndexed { index, profile ->
-
-                    ProfileCard(
-                        profile = profile,
-                        modifier = if (index == 0) {
-                            Modifier.focusRequester(firstProfileFocus)
-                        } else {
-                            Modifier
-                        },
-                        onClick = {
-                            onProfileSelected(profile.name)
+    TvPage {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            TvTopBar(title = "Rexomi", onBack = onBack)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Who’s watching?", color = RexomiColors.Text, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(34.dp))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(26.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    itemsIndexed(RexomiProfiles.profiles, key = { _, profile -> profile.name }) { index, profile ->
+                        ProfileCard(
+                            profile = profile,
+                            selected = profile == RexomiProfiles.activeProfile,
+                            focusRequester = if (index == 0) firstProfile else null,
+                        ) {
+                            onSelectProfile(profile)
                         }
-                    )
+                    }
+                    item(key = "add-profile") {
+                        ProfileCard(label = "Add profile", isAdd = true, onClick = onAddProfile)
+                    }
                 }
-
-                AddProfileCard(
-                    onClick = onAddProfileClick
-                )
             }
-
-            Spacer(modifier = Modifier.height(42.dp))
-
             Text(
-                text = "Use your remote to select a profile",
-                color = Color(0xFF777D78),
-                fontSize = 13.sp
+                "Press OK to select a profile",
+                Modifier.align(Alignment.CenterHorizontally),
+                color = RexomiColors.Primary,
+                fontSize = 14.sp,
             )
         }
     }
@@ -117,132 +102,57 @@ fun ProfileSelectionScreen(
 
 @Composable
 private fun ProfileCard(
-    profile: TVProfile,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    profile: RexomiProfile? = null,
+    label: String = profile?.name ?: "Add profile",
+    isAdd: Boolean = false,
+    selected: Boolean = false,
+    focusRequester: FocusRequester? = null,
+    onClick: () -> Unit,
 ) {
-    var isFocused by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(22.dp)
 
-    val cardShape = RoundedCornerShape(24.dp)
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    Column(Modifier.width(160.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            modifier = modifier
-                .width(112.dp)
-                .height(158.dp)
-                .onFocusChanged {
-                    isFocused = it.isFocused
-                }
-                .clip(cardShape)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            profile.color,
-                            profile.color.copy(alpha = 0.35f),
-                            Color(0xFF111512)
-                        )
-                    )
+            Modifier
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .onFocusChanged { focused = it.isFocused }
+                .size(width = 150.dp, height = 210.dp)
+                .then(
+                    if (isAdd) Modifier.background(RexomiColors.Surface1, shape)
+                    else Modifier.background(
+                        Brush.verticalGradient(listOf(RexomiColors.Surface1, Color(0xFF17191A))),
+                        shape,
+                    ),
                 )
-                .border(
-                    width = if (isFocused) 3.dp else 1.dp,
-                    color = if (isFocused) {
-                        Color(0xFFB5D0B7)
-                    } else {
-                        Color(0xFF303A33)
+                .then(
+                    when {
+                        focused -> Modifier.border(3.dp, RexomiColors.FocusRing, shape)
+                        selected -> Modifier.border(3.dp, RexomiColors.Accent, shape)
+                        else -> Modifier
                     },
-                    shape = cardShape
                 )
+                .clip(shape)
                 .clickable(onClick = onClick)
                 .focusable(),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFD5DED4).copy(alpha = 0.75f))
-                )
-
-                Spacer(modifier = Modifier.height(7.dp))
-
-                Box(
-                    modifier = Modifier
-                        .width(70.dp)
-                        .height(62.dp)
-                        .clip(
-                            RoundedCornerShape(
-                                topStart = 38.dp,
-                                topEnd = 38.dp
-                            )
-                        )
-                        .background(Color(0xFFD5DED4).copy(alpha = 0.75f))
+            if (isAdd) {
+                Text("+", color = RexomiColors.Text, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+            } else if (profile != null) {
+                ProfileAvatar(
+                    profile.avatarStyle,
+                    profile.avatarSeed,
+                    Modifier.size(142.dp).clip(RoundedCornerShape(18.dp)),
                 )
             }
         }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
+        Spacer(Modifier.height(12.dp))
         Text(
-            text = profile.name,
-            color = if (isFocused) Color(0xFFB5D0B7) else Color.White,
-            fontSize = 13.sp,
-            fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Normal
-        )
-    }
-}
-
-@Composable
-private fun AddProfileCard(
-    onClick: () -> Unit
-) {
-    var isFocused by remember { mutableStateOf(false) }
-
-    val cardShape = RoundedCornerShape(24.dp)
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .width(112.dp)
-                .height(158.dp)
-                .onFocusChanged {
-                    isFocused = it.isFocused
-                }
-                .clip(cardShape)
-                .background(Color(0xFF101310))
-                .border(
-                    width = if (isFocused) 3.dp else 1.dp,
-                    color = if (isFocused) {
-                        Color(0xFFB5D0B7)
-                    } else {
-                        Color(0xFF303A33)
-                    },
-                    shape = cardShape
-                )
-                .clickable(onClick = onClick)
-                .focusable(),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "+",
-                color = if (isFocused) Color(0xFFB5D0B7) else Color.White,
-                fontSize = 42.sp,
-                fontWeight = FontWeight.Light
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = "Add Profile",
-            color = if (isFocused) Color(0xFFB5D0B7) else Color.White,
-            fontSize = 13.sp
+            label,
+            color = if (focused || selected) RexomiColors.Accent else RexomiColors.Text,
+            fontSize = 17.sp,
+            fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.Medium,
         )
     }
 }
